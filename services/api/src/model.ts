@@ -52,10 +52,12 @@ export interface BitcoinStatus {
   pruned: boolean
   sizeOnDisk: number
   error?: string
+  /** True when this is the last good snapshot, served after an RPC timeout. */
+  stale?: boolean
 }
 
 export interface MinerStatus {
-  status: 'blocked' | 'disabled' | 'offline' | 'running' | 'stopped' | 'thermal-stop'
+  status: 'blocked' | 'disabled' | 'offline' | 'paused-sync' | 'running' | 'stopped' | 'thermal-stop'
   enabled: boolean
   pool: string
   worker: string
@@ -76,4 +78,5 @@ export interface DeviceStatus {
   memoryUsedPercent: number
   temperatureC: number | null
   dataFreeBytes: number | null
+  bitcoinDataFreeBytes: number | null
 }

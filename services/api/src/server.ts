@@ -9,6 +9,7 @@ const repositoryRoot = resolve(here, '../../..')
 const port = Number(process.env.PORT ?? 8787)
 const quorum = Math.max(1, Number(process.env.STORE_QUORUM ?? 5))
 const approvalPercent = Math.max(1, Math.min(100, Number(process.env.STORE_APPROVAL_PERCENT ?? 66)))
+const statusCacheMs = Math.max(0, Number(process.env.STATUS_CACHE_MS ?? 3000))
 
 const store = await CatalogStore.create({
   statePath: process.env.STORE_DATA_PATH ?? resolve(repositoryRoot, 'data/store/store.json'),
@@ -50,15 +51,28 @@ function errorStatus(message: string): number {
   return 400
 }
 
-async function aggregateStatus() {
+type Snapshot = {
+  status: {
+    generatedAt: string
+    bitcoin: Awaited<ReturnType<typeof getBitcoinStatus>>
+    miner: Awaited<ReturnType<typeof getMinerStatus>>
+    device: Awaited<ReturnType<typeof getDeviceStatus>>
+    attention: Array<{ level: 'error' | 'info' | 'warning'; code: string; message: string }>
+  }
+  apps: ReturnType<CatalogStore['list']>
+}
+
+async function buildSnapshot(): Promise<Snapshot> {
   const [bitcoin, miner, device] = await Promise.all([
     getBitcoinStatus(), getMinerStatus(), getDeviceStatus(),
   ])
   const apps = store.list()
-  const attention: Array<{ level: 'error' | 'info' | 'warning'; code: string; message: string }> = []
+  const attention: Snapshot['status']['attention'] = []
   if (bitcoin.status === 'offline') attention.push({ level: 'error', code: 'bitcoin.offline', message: 'Bitcoin RPC est hors ligne' })
-  if (bitcoin.status === 'syncing') attention.push({ level: 'info', code: 'bitcoin.syncing', message: `Bitcoin synchronise ${bitcoin.progress.toFixed(2)}%` })
+  if (bitcoin.stale) attention.push({ level: 'warning', code: 'bitcoin.stale', message: 'Bitcoin RPC lent: dernier état connu affiché' })
+  if (bitcoin.status === 'syncing' && !bitcoin.stale) attention.push({ level: 'info', code: 'bitcoin.syncing', message: `Bitcoin synchronise ${bitcoin.progress.toFixed(2)}%` })
   if (miner.status === 'thermal-stop') attention.push({ level: 'error', code: 'miner.thermal', message: 'Le mineur a été arrêté par la limite thermique' })
+  if (miner.status === 'paused-sync') attention.push({ level: 'info', code: 'miner.sync', message: 'Mineur en pause pendant la synchronisation Bitcoin' })
   if (miner.status === 'blocked') attention.push({ level: 'warning', code: 'miner.blocked', message: 'Le mineur attend une configuration valide' })
   if (device.temperatureC !== null && device.temperatureC >= Number(process.env.MINER_MAX_TEMP_C ?? 75)) {
     attention.push({ level: 'error', code: 'device.temperature', message: `Température élevée: ${device.temperatureC}°C` })
@@ -66,7 +80,25 @@ async function aggregateStatus() {
   const candidates = apps.filter((app) => app.manifest.governance.status === 'candidate' && app.tally.decision === 'pending').length
   if (candidates > 0) attention.push({ level: 'info', code: 'store.votes', message: `${candidates} app(s) attendent le vote` })
 
-  return { generatedAt: new Date().toISOString(), bitcoin, miner, device, attention }
+  return { status: { generatedAt: new Date().toISOString(), bitcoin, miner, device, attention }, apps }
+}
+
+// One snapshot for every cockpit tab, screen poll and health probe. A 3 s TTL
+// (and a single in-flight request) keeps the Bitcoin RPC and the miner log from
+// being hit several times per second by independent clients.
+let snapshotCache: { at: number; value: Snapshot } | null = null
+let snapshotInFlight: Promise<Snapshot> | null = null
+
+async function aggregateStatus(): Promise<Snapshot> {
+  if (snapshotCache && Date.now() - snapshotCache.at < statusCacheMs) return snapshotCache.value
+  if (snapshotInFlight) return snapshotInFlight
+  snapshotInFlight = buildSnapshot()
+    .then((value) => {
+      snapshotCache = { at: Date.now(), value }
+      return value
+    })
+    .finally(() => { snapshotInFlight = null })
+  return snapshotInFlight
 }
 
 const server = createServer(async (request, response) => {
@@ -78,12 +110,11 @@ const server = createServer(async (request, response) => {
       return
     }
     if (method === 'GET' && url.pathname === '/api/status') {
-      json(response, 200, await aggregateStatus())
+      json(response, 200, (await aggregateStatus()).status)
       return
     }
     if (method === 'GET' && url.pathname === '/api/screen') {
-      const status = await aggregateStatus()
-      const apps = store.list()
+      const { status, apps } = await aggregateStatus()
       json(response, 200, {
         generatedAt: status.generatedAt,
         bitcoin: status.bitcoin,

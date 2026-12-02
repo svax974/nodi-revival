@@ -68,6 +68,21 @@ passer). `--dry-run` affiche ce qui changerait sans rien modifier.
 Le nœud d'archive grossit d'environ 9 Go par mois (chaîne et `txindex`) : prévoir
 un SSD plus grand à terme.
 
+## Réglages système appliqués
+
+`init.sh` écrit deux fichiers et les applique immédiatement (surcharge :
+`NODI_SWAPPINESS`, 10 par défaut) :
+
+| Fichier | Contenu | Raison |
+| --- | --- | --- |
+| `/etc/sysctl.d/99-nodi.conf` | `vm.swappiness=10` | garder le nœud en RAM ; la valeur par défaut de 60 poussait 1,9 Go en swap sur le boîtier de référence |
+| `/etc/systemd/journald.conf.d/99-nodi.conf` | `SystemMaxUse=200M` | journald occupait 522 Mo de l'eMMC de 14 Go |
+
+`/etc/docker/daemon.json` reçoit aussi des valeurs par défaut si l'opérateur n'a
+pas choisi de pilote de journaux : `log-driver=json-file`, `max-size=10m`,
+`max-file=3`. Un pilote déjà configuré (par exemple `journald`) est conservé ;
+seules les options manquantes sont ajoutées.
+
 ## Bitcoin Core
 
 Le Dockerfile du fork fixe **Bitcoin Core 32.1** avec ses sommes SHA-256
@@ -113,10 +128,16 @@ puis aligne `apiUrl` de `/etc/nodi/screen.json` sur `--http-port`. Sans
 `dtparam=spi=on` dans `/boot/firmware/config.txt`, redémarrer, relancer). Sans
 `--display` lors d'un passage suivant, `nodi-screen.service` est désactivé.
 
+L'agent Go (`hardware/screen-agent-go`) remplace l'agent Python avec le même
+`/etc/nodi/screen.json` : aucun paquet Python, aucune virtualenv, un binaire
+statique de ~7 Mo et environ 5 Mo de RSS au lieu de 18. Il se déploie avec
+`./deploy.sh --with-screen` ou `make screen-build` puis `install.sh` ; voir
+[HARDWARE_SCREEN.md](HARDWARE_SCREEN.md).
+
 ## Vérifications
 
 ```bash
-sh scripts/test-init.sh      # 43 contrôles, sans root ni Docker (inclus dans npm run check)
+sh scripts/test-init.sh      # 45 contrôles, sans root ni Docker (inclus dans npm run check)
 sudo ./scripts/init.sh --dry-run --yes
 ```
 

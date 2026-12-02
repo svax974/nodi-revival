@@ -1,7 +1,19 @@
 name: nodi
 
+# Every container log is capped. The NOD-I boots from a 16 GB eMMC and the
+# default json-file driver has no rotation: unbounded logs were the largest
+# avoidable eMMC write source measured on the reference box (44.5 MB for
+# Bitcoin and 31.7 MB for the UI in four days). 10 MB x 3 bounds each service
+# to 30 MB on disk while keeping recent diagnostics available.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   bitcoin:
+    image: ${NODI_IMAGE_PREFIX:-nodi}/bitcoin:${NODI_IMAGE_TAG:-local}
     build:
       context: .
       dockerfile: infrastructure/bitcoin/Dockerfile
@@ -14,12 +26,22 @@ services:
     # services n'ont pas besoin de ce drapeau : leur PID 1 (node, nginx) recueille déjà
     # ses orphelins, et le healthcheck du mineur n'utilise que des builtins du shell.
     init: true
+    logging: *default-logging
+    # bitcoind RSS was 1.44 GB on the reference archive node with dbcache=450.
+    # 3 GB leaves headroom for the page cache without letting one service take
+    # the whole box. cgroup v1 hosts may ignore this limit (documented).
+    mem_limit: ${BITCOIN_MEM_LIMIT:-3g}
+    pids_limit: 512
+    stop_grace_period: 2m
     environment:
       BITCOIN_RPC_USER: ${BITCOIN_RPC_USER:-nodi}
       BITCOIN_RPC_PASSWORD: ${BITCOIN_RPC_PASSWORD:?Run ./scripts/bootstrap.sh first}
       BITCOIN_PRUNE_MIB: ${BITCOIN_PRUNE_MIB:-100000}
       BITCOIN_TXINDEX: ${BITCOIN_TXINDEX:-0}
       BITCOIN_DBCACHE_MIB: ${BITCOIN_DBCACHE_MIB:-450}
+      BITCOIN_MAX_CONNECTIONS: ${BITCOIN_MAX_CONNECTIONS:-64}
+      # Refuse a fresh datadir on the eMMC unless the operator opts in.
+      BITCOIN_ALLOW_EMMC: ${BITCOIN_ALLOW_EMMC:-0}
     ports:
       - "8333:8333"
     volumes:
@@ -45,10 +67,18 @@ services:
       - SETUID
 
   api:
+    image: ${NODI_IMAGE_PREFIX:-nodi}/api:${NODI_IMAGE_TAG:-local}
     build:
       context: .
       dockerfile: services/api/Dockerfile
     restart: unless-stopped
+    logging: *default-logging
+    # The API runs with --max-old-space-size=256 (entrypoint). 512 MB leaves
+    # room for the V8 baseline and native buffers without letting a large
+    # miner.log push the 4 GB box into swap.
+    mem_limit: ${API_MEM_LIMIT:-512m}
+    pids_limit: 256
+    stop_grace_period: 20s
     depends_on:
       bitcoin:
         condition: service_started
@@ -58,9 +88,14 @@ services:
       BITCOIN_RPC_USER: ${BITCOIN_RPC_USER:-nodi}
       BITCOIN_RPC_PASSWORD: ${BITCOIN_RPC_PASSWORD:?Run ./scripts/bootstrap.sh first}
       BITCOIN_RPC_TIMEOUT_MS: ${BITCOIN_RPC_TIMEOUT_MS:-15000}
+      # Serve the last good snapshot for a short window instead of flipping to
+      # "offline" on a single slow RPC during validation.
+      BITCOIN_STALE_MS: ${BITCOIN_STALE_MS:-300000}
+      STATUS_CACHE_MS: ${STATUS_CACHE_MS:-3000}
       STORE_DATA_PATH: /data/store/store.json
       CATALOG_DIRS: /app/catalog,/app/examples
       NODI_DATA_PATH: /data/store
+      NODI_BITCOIN_DATA_PATH: /data/bitcoin
       MINER_STATE_PATH: /data/miner/state.json
       MINER_LOG_PATH: /data/miner/miner.log
       STORE_QUORUM: ${STORE_QUORUM:-5}
@@ -69,6 +104,9 @@ services:
     volumes:
       - store-data:/data/store
       - miner-data:/data/miner:ro
+      # Read-only view of the datadir, only used to report the real free space
+      # of the disk that holds the chain (not the eMMC store volume).
+      - ${BITCOIN_DATA_PATH:-bitcoin-data}:/data/bitcoin:ro
     networks:
       - nodi-private
     read_only: true
@@ -83,16 +121,23 @@ services:
       - SETGID
       - SETUID
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      # curl is a few hundred KB; spawning a full Node runtime every 15 s was
+      # ~5760 extra process starts per day on a 4-core CM4.
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8787/api/health"]
       interval: 15s
       timeout: 5s
       retries: 5
 
   control-ui:
+    image: ${NODI_IMAGE_PREFIX:-nodi}/control-ui:${NODI_IMAGE_TAG:-local}
     build:
       context: .
       dockerfile: apps/control-ui/Dockerfile
     restart: unless-stopped
+    logging: *default-logging
+    mem_limit: ${UI_MEM_LIMIT:-128m}
+    pids_limit: 128
+    stop_grace_period: 10s
     depends_on:
       api:
         condition: service_healthy
@@ -117,12 +162,16 @@ services:
 
   lottery-miner:
     profiles: ["miner"]
+    image: ${NODI_IMAGE_PREFIX:-nodi}/lottery-miner:${NODI_IMAGE_TAG:-local}
     build:
       context: .
       dockerfile: infrastructure/lottery-miner/Dockerfile
     restart: unless-stopped
+    logging: *default-logging
     cpus: "${MINER_CPU_LIMIT:-1.0}"
     mem_limit: 256m
+    pids_limit: 128
+    stop_grace_period: 30s
     environment:
       MINER_ENABLED: ${MINER_ENABLED:-false}
       MINER_POOL: ${MINER_POOL:-stratum+tcp://public-pool.io:21496}
@@ -130,6 +179,11 @@ services:
       MINER_WORKER: ${MINER_WORKER:-nodi}
       MINER_THREADS: ${MINER_THREADS:-1}
       MINER_MAX_TEMP_C: ${MINER_MAX_TEMP_C:-75}
+      MINER_LOG_MAX_BYTES: ${MINER_LOG_MAX_BYTES:-5242880}
+      # Pause mining while the node is still validating the chain: four A72
+      # cores are better spent on Bitcoin during initial block download.
+      MINER_PAUSE_DURING_SYNC: ${MINER_PAUSE_DURING_SYNC:-true}
+      NODI_API_URL: http://api:8787/api/status
       HOST_THERMAL_PATH: /host-thermal/thermal_zone0/temp
     volumes:
       - miner-data:/data/miner
@@ -148,8 +202,9 @@ services:
       - SETGID
       - SETUID
     healthcheck:
-      test: ["CMD-SHELL", "test -s /data/miner/state.json"]
-      interval: 15s
+      # A stale state file means the supervisor is wedged, not just idle.
+      test: ["CMD-SHELL", "test -s /data/miner/state.json && [ $(( $(date +%s) - $(stat -c %Y /data/miner/state.json) )) -lt 180 ]"]
+      interval: 30s
       timeout: 5s
       retries: 5
 

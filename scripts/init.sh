@@ -455,6 +455,14 @@ if root:
     data["data-root"] = root
 else:
     data.pop("data-root", None)
+# Default json-file logs have no rotation. Bound them unless the operator
+# already chose a driver (for example journald, capped separately below).
+if "log-driver" not in data:
+    data["log-driver"] = "json-file"
+if data.get("log-driver") == "json-file":
+    opts = data.setdefault("log-opts", {})
+    opts.setdefault("max-size", "10m")
+    opts.setdefault("max-file", "3")
 print(json.dumps(data, indent=2, sort_keys=True))
 PY
 }
@@ -538,16 +546,49 @@ setup_docker_root() {
 
 check_swap() {
   [ -n "$SSD_DEVICE" ] || return 0
-  total=$(swapon --noheadings --show=NAME 2>/dev/null | wc -l | tr -d ' ')
-  if [ "$total" = 0 ]; then
+  # /proc/swaps works even when util-linux's swapon is not installed.
+  swap_names=$(awk 'NR > 1 { print $1 }' /proc/swaps 2>/dev/null)
+  if [ -z "$swap_names" ]; then
     ram_mib=$(awk '/MemTotal/ { print int($2 / 1024) }' /proc/meminfo)
-    [ "$ram_mib" -lt 6000 ] && warn "No swap and ${ram_mib} MiB of RAM: building the images may be killed for lack of memory."
+    [ "$ram_mib" -lt 6000 ] && warn "No swap and ${ram_mib} MiB of RAM: building the images may be killed for lack of memory. Consider zram."
     return 0
   fi
-  for file in $(swapon --noheadings --show=NAME 2>/dev/null); do
-    [ "$(device_of "$file")" = "$SSD_DEVICE" ] && warn "Swap $file is on the SSD, which is meant to hold only the Bitcoin data."
+  for file in $swap_names; do
+    device=$(device_of "$file")
+    if [ "$device" = "$SSD_DEVICE" ]; then
+      warn "Swap $file is on the data SSD: it competes with chain I/O. Prefer zram, or keep swappiness low."
+    else
+      case "$device" in
+        /dev/mmcblk*) warn "Swap $file is on the eMMC ($device): this wears the boot device. Prefer zram." ;;
+      esac
+    fi
   done
   return 0
+}
+
+# Kernel and journald defaults that matter on a 4 GB / 16 GB eMMC appliance.
+setup_host_tuning() {
+  swappiness=${NODI_SWAPPINESS:-10}
+  case "$swappiness" in *[!0-9]*|'') die "NODI_SWAPPINESS must be numeric" 64 ;; esac
+  [ "$swappiness" -le 100 ] || die "NODI_SWAPPINESS must be at most 100" 64
+
+  sysctl_file=/etc/sysctl.d/99-nodi.conf
+  journald_file=/etc/systemd/journald.conf.d/99-nodi.conf
+  if [ "$DRY_RUN" = 1 ]; then
+    say "[dry-run] would write $sysctl_file (vm.swappiness=$swappiness)"
+    say "[dry-run] would write $journald_file (SystemMaxUse=200M)"
+    return 0
+  fi
+  mkdir -p "$(dirname "$sysctl_file")" "$(dirname "$journald_file")"
+  printf 'vm.swappiness=%s\n' "$swappiness" > "$sysctl_file"
+  chmod 0644 "$sysctl_file"
+  if command -v sysctl >/dev/null 2>&1; then
+    sysctl -q -p "$sysctl_file" 2>/dev/null || warn "Could not apply $sysctl_file now; it will apply on reboot."
+  fi
+  printf '[Journal]\nSystemMaxUse=200M\n' > "$journald_file"
+  chmod 0644 "$journald_file"
+  systemctl restart systemd-journald 2>/dev/null || true
+  say "Host tuning: vm.swappiness=$swappiness, journald capped at 200M."
 }
 
 # ── Bitcoin configuration ───────────────────────────────────────────────────
@@ -753,6 +794,7 @@ main() {
   setup_datadir
   setup_docker_root
   check_swap
+  setup_host_tuning
 
   cd "$repo_dir"
   apply_mode_switch

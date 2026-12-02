@@ -163,7 +163,12 @@ t_daemon_drops_root() {
 }
 t_daemon_no_file() {
   out=$(daemon_json_render "$work/absent.json" /srv/docker)
-  printf '%s' "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d == {"data-root": "/srv/docker"}, d'
+  printf '%s' "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d == {"data-root": "/srv/docker", "log-driver": "json-file", "log-opts": {"max-size": "10m", "max-file": "3"}}, d'
+}
+t_daemon_json_opts() {
+  printf '{"log-driver": "json-file", "log-opts": {"max-size": "50m"}}\n' > "$work/daemon.json"
+  out=$(daemon_json_render "$work/daemon.json" "")
+  printf '%s' "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["log-opts"]["max-size"] == "50m" and d["log-opts"]["max-file"] == "3", d'
 }
 t_screen_keeps_pins() {
   cp "$repo/hardware/screen-agent/config.example.json" "$work/screen.json"
@@ -172,7 +177,8 @@ t_screen_keeps_pins() {
 }
 check "daemon.json: data-root added, other keys kept" t_daemon_adds_root
 check "daemon.json: data-root removed for the default root" t_daemon_drops_root
-check "daemon.json: created when absent" t_daemon_no_file
+check "daemon.json: created when absent, logs bounded" t_daemon_no_file
+check "daemon.json: existing log-opts kept, missing max-file added" t_daemon_json_opts
 check "screen.json: apiUrl updated, pins kept" t_screen_keeps_pins
 
 # ── State and previous mode ─────────────────────────────────────────────────
@@ -232,9 +238,16 @@ t_entry_bad_txindex() {
 t_entry_writes_variable() {
   grep -q '^txindex=\$BITCOIN_TXINDEX$' "$entry" && ! grep -q '^txindex=0$' "$entry"
 }
+t_entry_refuses_emmc() {
+  printf '/dev/mmcblk0p2 /data ext4 rw 0 0\n' > "$work/mounts-emmc"
+  out=$(BITCOIN_RPC_PASSWORD=abc BITCOIN_PRUNE_MIB=100000 BITCOIN_TXINDEX=0 \
+    BITCOIN_MOUNTS_FILE="$work/mounts-emmc" sh "$entry" 2>&1) && return 1
+  printf '%s' "$out" | grep -q 'Refusing to use the eMMC'
+}
 check "entrypoint refuses txindex with pruning" t_entry_txindex_with_prune
 check "entrypoint refuses a txindex that is not 0 or 1" t_entry_bad_txindex
 check "entrypoint writes txindex from the variable" t_entry_writes_variable
+check "entrypoint refuses a datadir on the eMMC" t_entry_refuses_emmc
 
 # ── Dockerfile pins ─────────────────────────────────────────────────────────
 t_dockerfile_pins() {

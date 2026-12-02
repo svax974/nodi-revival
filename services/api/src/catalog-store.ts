@@ -85,14 +85,21 @@ export class CatalogStore {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
       state = await seedState(options.seedDirectories)
       await mkdir(dirname(options.statePath), { recursive: true })
-      await writeFile(options.statePath, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 })
+      // Compact JSON: the pretty-printed form doubled every rewrite on the eMMC.
+      await writeFile(options.statePath, `${JSON.stringify(state)}\n`, { mode: 0o600 })
     }
     return new CatalogStore(options, state)
   }
 
   list(): Array<CatalogRecord & { tally: ReturnType<typeof tallyVotes> }> {
+    // Shallow copies are enough for the read paths: manifests are immutable
+    // after validation and callers only serialize the result. This avoids a
+    // deep structuredClone of the whole catalog on every status poll.
     return this.state.apps.map((record) => ({
-      ...structuredClone(record),
+      manifest: record.manifest,
+      votes: record.votes.map((vote) => ({ ...vote })),
+      installState: record.installState,
+      submittedAt: record.submittedAt,
       tally: tallyVotes(record.votes, this.options.quorum, this.options.approvalPercent),
     }))
   }
@@ -177,7 +184,7 @@ export class CatalogStore {
     this.writeQueue = this.writeQueue.then(async () => {
       const temporary = `${this.options.statePath}.${process.pid}.tmp`
       await mkdir(dirname(this.options.statePath), { recursive: true })
-      await writeFile(temporary, `${JSON.stringify(this.state, null, 2)}\n`, { mode: 0o600 })
+      await writeFile(temporary, `${JSON.stringify(this.state)}\n`, { mode: 0o600 })
       await rename(temporary, this.options.statePath)
     })
     await this.writeQueue

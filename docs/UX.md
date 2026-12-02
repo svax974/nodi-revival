@@ -69,8 +69,9 @@ binding.
   offers features.
 - **Composition:** industrial instrument panel with a priority rail and stable
   detail pane.
-- **Typography:** JetBrains Mono for the web UI; DejaVu Sans Mono on the device
-  framebuffer for offline availability.
+- **Typography:** JetBrains Mono for the web UI; an embedded Go Mono face (Go
+  agent) or DejaVu Sans Mono (Python agent) on the device framebuffer for
+  offline availability.
 - **Direction:** industrial monospace, dry solid colors, thin rules, no crypto
   gradients or casino imagery.
 - **Density:** operational on desktop; reduced to three scan zones on 320×240.
@@ -93,8 +94,22 @@ binding.
 | --- | --- | --- |
 | Cockpit | sync, peers, miner, temperature, alerts | inspect blocker |
 | Bitcoin | chain, blocks, headers, disk mode, RPC state | open diagnostics |
-| Miner | opt-in state, pool, hashrate, shares, thermal stop | configure/start |
+| Miner | opt-in state, pool, hashrate, shares, thermal stop, sync pause | configure/start |
 | Store | core, approved and candidate apps | inspect app |
 | App detail | source, license, permissions, votes, install state | vote or request install |
 | SDK | manifest steps and validation command | copy example |
 | Hardware display | rotating Bitcoin/miner/store summaries | none (read-only) |
+
+## Freshness and polling
+
+- The cockpit polls every 10 seconds and stops entirely while the tab is
+  hidden; it refreshes once on return. Five seconds multiplied the API load for
+  no visible benefit on a 320×240 appliance.
+- A Bitcoin RPC timeout shows the last known state with an explicit
+  “RPC lent” line for up to `BITCOIN_STALE_MS`. Stale data is never presented
+  as live: the line and the attention rail both say so.
+- Miner `paused-sync` is a normal, non-error state: amber, with the reason in
+  the attention rail. Red is reserved for `thermal-stop`, `blocked` and
+  `offline`.
+- The hardware display redraws only when the payload changes (ignoring
+  `generatedAt`), so a stable node does not rewrite the SPI bus every poll.

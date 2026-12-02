@@ -4,6 +4,7 @@ dist/
 apps/control-ui/vite.config.js
 apps/control-ui/vite.config.d.ts
 .env
+.env.deploy
 data/
 *.log
 .DS_Store
@@ -12,5 +13,7 @@ data/
 __pycache__/
 hardware/screen-agent/.venv/
 hardware/screen-agent/preview.png
+hardware/screen-agent/preview-go.png
+hardware/screen-agent-go/nodi-screen
 .nodi-init.state
 backups/

@@ -24,7 +24,13 @@ Le MVP ne gère ni seed ni clé privée et lance Bitcoin Core avec
   de reprendre un ancien datadir root en mode `0700`. `bitcoind` s’exécute
   ensuite sous l’UID dédié `10001`, sans cette capacité ;
 - le mineur est un profil Compose séparé, sans privilège et opt-in ;
-- l’écran ne fait que lire `/api/screen`.
+- l’écran ne fait que lire `/api/screen` ; l’agent Go tourne sous
+  `MemoryMax=48M` sans accès disque en écriture ;
+- chaque service a une limite mémoire, un plafond de processus
+  (`pids_limit`) et des journaux plafonnés (10 Mo × 3) pour qu’un journal
+  bavard ne remplisse pas l’eMMC ni ne provoque un OOM global ;
+- l’API tourne avec `--max-old-space-size=256` : une entrée `miner.log`
+  anormalement grosse ne peut plus faire enfler le tas Node sans limite.
 
 Le cockpit n’a pas encore d’authentification. Il doit donc rester sur un LAN de
 confiance ou derrière un VPN/reverse proxy authentifié. Ne publiez jamais le
@@ -32,9 +38,9 @@ port 8080 directement sur Internet.
 
 ## Chaîne de dépendances
 
-Bitcoin Core 31.0 est téléchargé depuis `bitcoincore.org` et son archive est
+Bitcoin Core 32.1 est téléchargé depuis `bitcoincore.org` et son archive est
 vérifiée par SHA-256 pour ARM64 et AMD64. Les sommes sont issues du fichier
-officiel [SHA256SUMS](https://bitcoincore.org/bin/bitcoin-core-31.0/SHA256SUMS).
+officiel [SHA256SUMS](https://bitcoincore.org/bin/bitcoin-core-32.1/SHA256SUMS).
 
 Le mineur utilise [pooler/cpuminer](https://github.com/pooler/cpuminer) au
 commit `8da0556cec32819d967734527a8e0f1d8efb0671`. Il est compilé pendant le build ;
@@ -54,7 +60,9 @@ publier une SBOM et faire vérifier les builds par CI.
 | faux votes | hachage et déduplication locale | identité non authentifiée/Sybil |
 | surchauffe minage | 1 thread, seuil 75 °C, pause automatique | capteur absent ou mal monté |
 | corruption store | écriture atomique, échec fermé | sauvegarde opérateur requise |
-| épuisement disque | prune 100000 MiB, métriques disque | pas encore d’alerte prédictive |
+| épuisement disque | prune 100000 MiB, métriques disque, journaux plafonnés | pas encore d’alerte prédictive |
+| journal qui remplit l’eMMC | rotation Docker 10 Mo × 3, journald 200 Mo, `miner.log` plafonné | pas de supervision de l’espace restant |
+| RPC lent pendant la validation | timeout 15 s puis dernier état connu marqué `stale` | un RPC bloqué reste invisible au-delà de 5 min |
 
 ## Signaler une faille
 

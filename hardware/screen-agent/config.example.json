@@ -8,5 +8,5 @@
   "dcPin": 23,
   "backlightPin": 6,
   "resetPin": 24,
-  "pollSeconds": 5
+  "pollSeconds": 15
 }

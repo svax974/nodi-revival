@@ -1,4 +1,4 @@
-import { readFile, statfs } from 'node:fs/promises'
+import { open, readFile, statfs } from 'node:fs/promises'
 import { arch, freemem, hostname, loadavg, totalmem, uptime } from 'node:os'
 import type { BitcoinStatus, DeviceStatus, MinerStatus } from './model.js'
 
@@ -38,6 +38,33 @@ async function bitcoinRpc<T>(method: string): Promise<T> {
   }
 }
 
+// Keep the last successful snapshot so one slow RPC during validation does not
+// make the cockpit and the screen flip to "offline".
+let lastGoodBitcoin: { value: BitcoinStatus; at: number } | null = null
+
+function staleWindowMs(): number {
+  const configured = Number(process.env.BITCOIN_STALE_MS ?? 300000)
+  return Number.isFinite(configured) && configured >= 0 ? configured : 300000
+}
+
+/**
+ * Pure decision behind the stale fallback: keep the last good snapshot while it
+ * is younger than the window, otherwise report the real failure.
+ */
+export function staleBitcoinSnapshot(
+  lastGood: { value: BitcoinStatus; at: number } | null,
+  now: number,
+  windowMs: number,
+  error: string,
+): BitcoinStatus | null {
+  if (!lastGood || now - lastGood.at > windowMs) return null
+  return { ...lastGood.value, stale: true, error }
+}
+
+export function resetBitcoinCache(): void {
+  lastGoodBitcoin = null
+}
+
 export async function getBitcoinStatus(): Promise<BitcoinStatus> {
   try {
     const [chain, network] = await Promise.all([
@@ -52,7 +79,7 @@ export async function getBitcoinStatus(): Promise<BitcoinStatus> {
       bitcoinRpc<{ connections: number; version: number }>('getnetworkinfo'),
     ])
     const progress = Math.max(0, Math.min(100, chain.verificationprogress * 100))
-    return {
+    const value: BitcoinStatus = {
       status: progress >= 99.99 && chain.blocks >= chain.headers ? 'online' : 'syncing',
       chain: chain.chain,
       blocks: chain.blocks,
@@ -63,22 +90,46 @@ export async function getBitcoinStatus(): Promise<BitcoinStatus> {
       pruned: chain.pruned,
       sizeOnDisk: chain.size_on_disk,
     }
+    lastGoodBitcoin = { value, at: Date.now() }
+    return value
   } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
     if (demoEnabled()) {
       return {
         status: 'syncing', chain: 'main', blocks: 901842, headers: 902114,
         progress: 97.42, peers: 12, version: 310000, pruned: true, sizeOnDisk: 188_743_680_000,
       }
     }
+    const stale = staleBitcoinSnapshot(lastGoodBitcoin, Date.now(), staleWindowMs(), message)
+    if (stale) return stale
     return {
       status: 'offline', chain: 'unknown', blocks: 0, headers: 0, progress: 0,
       peers: 0, version: null, pruned: false, sizeOnDisk: 0,
-      error: error instanceof Error ? error.message : String(error),
+      error: message,
     }
   }
 }
 
-function parseMinerLog(log: string): { acceptedShares: number; hashRateKh: number } {
+/**
+ * Read only the last `maxBytes` of a file. The API used to read the whole
+ * miner.log into memory on every poll; on the reference box that was ~18 MB of
+ * reads every 10 s even though only the last 128 KB are parsed.
+ */
+export async function readTail(path: string, maxBytes: number): Promise<string> {
+  const handle = await open(path, 'r')
+  try {
+    const stats = await handle.stat()
+    const length = Math.min(stats.size, Math.max(0, maxBytes))
+    if (length === 0) return ''
+    const buffer = Buffer.alloc(length)
+    await handle.read(buffer, 0, length, stats.size - length)
+    return buffer.toString('utf8')
+  } finally {
+    await handle.close()
+  }
+}
+
+export function parseMinerLog(log: string): { acceptedShares: number; hashRateKh: number } {
   const rates = [...log.matchAll(/(?:thread\s+\d+:\s+)?([0-9]+(?:\.[0-9]+)?)\s+khash\/s/gi)]
   const latestByThread = new Map<string, number>()
   rates.slice(-64).forEach((match, index) => {
@@ -100,10 +151,10 @@ export async function getMinerStatus(): Promise<MinerStatus> {
   try {
     const [stateText, log] = await Promise.all([
       readFile(statePath, 'utf8'),
-      readFile(logPath, 'utf8').catch(() => ''),
+      readTail(logPath, 128_000).catch(() => ''),
     ])
     const state = JSON.parse(stateText) as Partial<MinerStatus>
-    const parsed = parseMinerLog(log.slice(-128_000))
+    const parsed = parseMinerLog(log)
     return {
       status: state.status ?? 'offline',
       enabled: state.enabled ?? false,
@@ -151,23 +202,57 @@ async function readTemperature(): Promise<number | null> {
   }
 }
 
+/**
+ * Linux reports MemFree (cache excluded) through os.freemem(), which makes the
+ * cockpit look almost full. MemAvailable is the number that reflects pressure.
+ */
+export function parseMeminfo(text: string): { totalBytes: number; availableBytes: number } | null {
+  const totalKb = Number(text.match(/^MemTotal:\s+(\d+)\s+kB/m)?.[1])
+  const availableKb = Number(text.match(/^MemAvailable:\s+(\d+)\s+kB/m)?.[1])
+  if (!Number.isFinite(totalKb) || !Number.isFinite(availableKb) || totalKb <= 0 || availableKb <= 0) {
+    return null
+  }
+  return { totalBytes: totalKb * 1024, availableBytes: availableKb * 1024 }
+}
+
+async function memoryUsedPercent(): Promise<number> {
+  try {
+    const parsed = parseMeminfo(await readFile('/proc/meminfo', 'utf8'))
+    if (parsed) return Math.round((1 - parsed.availableBytes / parsed.totalBytes) * 1000) / 10
+  } catch {
+    // Not Linux, or /proc is unavailable.
+  }
+  const total = totalmem()
+  return Math.round((1 - freemem() / total) * 1000) / 10
+}
+
+async function freeBytes(path: string | undefined): Promise<number | null> {
+  if (!path) return null
+  try {
+    const stats = await statfs(path)
+    return stats.bavail * stats.bsize
+  } catch {
+    return null
+  }
+}
+
 export async function getDeviceStatus(): Promise<DeviceStatus> {
   const dataPath = process.env.NODI_DATA_PATH ?? '/data'
-  const memoryTotal = totalmem()
-  let dataFreeBytes: number | null = null
-  try {
-    const stats = await statfs(dataPath)
-    dataFreeBytes = stats.bavail * stats.bsize
-  } catch {
-    dataFreeBytes = null
-  }
+  const bitcoinPath = process.env.NODI_BITCOIN_DATA_PATH
+  const [dataFreeBytes, bitcoinDataFreeBytes, temperatureC, memory] = await Promise.all([
+    freeBytes(dataPath),
+    freeBytes(bitcoinPath),
+    readTemperature(),
+    memoryUsedPercent(),
+  ])
   return {
     hostname: hostname(),
     architecture: arch(),
     uptimeSeconds: Math.round(uptime()),
     loadAverage: loadavg().map((value) => Math.round(value * 100) / 100),
-    memoryUsedPercent: Math.round((1 - freemem() / memoryTotal) * 1000) / 10,
-    temperatureC: await readTemperature(),
+    memoryUsedPercent: memory,
+    temperatureC,
     dataFreeBytes,
+    bitcoinDataFreeBytes,
   }
 }

@@ -4,9 +4,11 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import logging
 import time
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +28,10 @@ COLORS = {
 }
 
 
+@lru_cache(maxsize=32)
 def font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    # The previous loop reloaded and re-parsed the TTF on every text() call,
+    # about 15 times per frame. Cache by (size, bold).
     candidates = [
         "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
         "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/dejavu/DejaVuSans.ttf",
@@ -56,7 +61,8 @@ def panel(draw: ImageDraw.ImageDraw, box: tuple[int, int, int, int]) -> None:
 
 def metric(draw: ImageDraw.ImageDraw, x: int, y: int, label: str, value: str, color: str) -> None:
     text(draw, (x, y), label.upper(), size=9, color=COLORS["muted"], bold=True)
-    text(draw, (x, y + 15), value, size=14, color=color, bold=True)
+    # Long statuses such as "paused-sync" would collide with the next column.
+    text(draw, (x, y + 15), value, size=14 if len(value) <= 9 else 11, color=color, bold=True)
 
 
 def truncate(value: Any, length: int) -> str:
@@ -64,9 +70,14 @@ def truncate(value: Any, length: int) -> str:
     return rendered if len(rendered) <= length else f"{rendered[:length - 1]}…"
 
 
-def render(payload: dict[str, Any]) -> Image.Image:
-    image = Image.new("RGB", (320, 240), COLORS["background"])
-    draw = ImageDraw.Draw(image)
+def render(payload: dict[str, Any], image: Image.Image | None = None) -> Image.Image:
+    if image is None:
+        image = Image.new("RGB", (320, 240), COLORS["background"])
+        draw = ImageDraw.Draw(image)
+    else:
+        # Reuse the buffer instead of allocating a new 320x240 RGB image per frame.
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((0, 0, 320, 240), fill=COLORS["background"])
     bitcoin = payload.get("bitcoin", {})
     miner = payload.get("miner", {})
     device = payload.get("device", {})
@@ -112,12 +123,19 @@ def load_config(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def fetch_payload(config: dict[str, Any], fixture: Path | None) -> dict[str, Any]:
+def fetch_payload(config: dict[str, Any], fixture: Path | None, session: requests.Session) -> dict[str, Any]:
     if fixture:
         return json.loads(fixture.read_text(encoding="utf-8"))
-    response = requests.get(str(config["apiUrl"]), timeout=3)
+    response = session.get(str(config["apiUrl"]), timeout=3)
     response.raise_for_status()
     return response.json()
+
+
+def payload_key(payload: dict[str, Any]) -> bytes:
+    # generatedAt changes on every API response; ignore it so a stable screen
+    # does not redraw (and rewrite the SPI bus) every poll.
+    stable = {key: value for key, value in payload.items() if key != "generatedAt"}
+    return hashlib.sha256(json.dumps(stable, sort_keys=True).encode()).digest()
 
 
 def open_display(config: dict[str, Any]):
@@ -146,22 +164,33 @@ def main() -> int:
     if display:
         display.begin()
 
+    session = requests.Session()
+    image: Image.Image | None = None
+    last_key: bytes | None = None
+    poll_seconds = max(5, int(config.get("pollSeconds", 15)))
+
     while True:
         try:
-            image = render(fetch_payload(config, args.fixture))
+            payload = fetch_payload(config, args.fixture, session)
+            key = None if (args.output or args.once) else payload_key(payload)
+            if key is not None and key == last_key:
+                time.sleep(poll_seconds)
+                continue
+            image = render(payload, image)
             if args.output:
                 args.output.parent.mkdir(parents=True, exist_ok=True)
                 image.save(args.output)
                 logging.info("Wrote %s", args.output)
             else:
                 display.display(image)
+            last_key = key
         except Exception:
             logging.exception("Screen refresh failed")
             if args.once:
                 return 1
         if args.once or args.output:
             return 0
-        time.sleep(max(1, int(config.get("pollSeconds", 5))))
+        time.sleep(poll_seconds)
 
 
 if __name__ == "__main__":

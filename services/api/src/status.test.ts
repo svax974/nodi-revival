@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
-import { bitcoinRpcTimeoutMs, getMinerStatus } from './status.js'
+import {
+  bitcoinRpcTimeoutMs,
+  getMinerStatus,
+  parseMeminfo,
+  parseMinerLog,
+  readTail,
+  staleBitcoinSnapshot,
+} from './status.js'
 
 test('uses a safe Bitcoin RPC timeout', () => {
   assert.equal(bitcoinRpcTimeoutMs(undefined), 15000)
@@ -30,5 +40,58 @@ test('reports an unconfigured opt-in miner as disabled', async () => {
     else process.env.MINER_STATE_PATH = previousStatePath
     if (previousLogPath === undefined) delete process.env.MINER_LOG_PATH
     else process.env.MINER_LOG_PATH = previousLogPath
+  }
+})
+
+test('reads only the tail of a large miner log', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nodi-tail-test-'))
+  const path = join(directory, 'miner.log')
+  try {
+    await writeFile(path, `${'x'.repeat(200_000)}thread 0: 12.5 khash/s\n`)
+    const tail = await readTail(path, 1024)
+    assert.ok(tail.length <= 1024)
+    assert.match(tail, /thread 0: 12\.5 khash\/s/)
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test('parses the last accepted share and hashrate from the tail', () => {
+  assert.deepEqual(
+    parseMinerLog('thread 0: 10.0 khash/s\nthread 1: 2.5 khash/s\naccepted 3/4\n'),
+    { acceptedShares: 3, hashRateKh: 12.5 },
+  )
+})
+
+test('uses MemAvailable rather than MemFree for memory pressure', () => {
+  assert.deepEqual(
+    parseMeminfo('MemTotal: 1000 kB\nMemFree: 10 kB\nMemAvailable: 250 kB\n'),
+    { totalBytes: 1000 * 1024, availableBytes: 250 * 1024 },
+  )
+  assert.equal(parseMeminfo('not a meminfo file'), null)
+})
+
+test('serves the last good Bitcoin snapshot only inside the stale window', () => {
+  const value = {
+    status: 'syncing' as const, chain: 'main', blocks: 1, headers: 2, progress: 50,
+    peers: 3, version: 310000, pruned: false, sizeOnDisk: 10,
+  }
+  const lastGood = { value, at: 1_000_000 }
+  assert.deepEqual(
+    staleBitcoinSnapshot(lastGood, 1_000_000 + 60_000, 300_000, 'RPC slow'),
+    { ...value, stale: true, error: 'RPC slow' },
+  )
+  assert.equal(staleBitcoinSnapshot(lastGood, 1_000_000 + 300_001, 300_000, 'RPC slow'), null)
+  assert.equal(staleBitcoinSnapshot(null, 1_000_000, 300_000, 'RPC down'), null)
+})
+
+test('reads an empty tail without failing', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nodi-tail-empty-'))
+  const path = join(directory, 'miner.log')
+  try {
+    await writeFile(path, '')
+    assert.equal(await readTail(path, 1024), '')
+  } finally {
+    await rm(directory, { recursive: true, force: true })
   }
 })

@@ -1,0 +1,23 @@
+[Unit]
+Description=NOD-I 320x240 status screen (Go)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=nodi-screen
+Group=nodi-screen
+WorkingDirectory=/opt/nodi-screen-go
+ExecStart=/opt/nodi-screen-go/nodi-screen --config /etc/nodi/screen.json
+Restart=on-failure
+RestartSec=5
+# A static Go binary needs no writable filesystem beyond the panel devices.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=-/dev/spidev0.0 -/dev/gpiomem
+MemoryMax=48M
+
+[Install]
+WantedBy=multi-user.target

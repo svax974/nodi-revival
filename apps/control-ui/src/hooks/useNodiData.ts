@@ -20,9 +20,27 @@ export function useNodiData() {
   }, [])
 
   useEffect(() => {
-    void refresh()
-    const timer = window.setInterval(() => void refresh(), 5000)
-    return () => window.clearInterval(timer)
+    let timer: number | undefined
+    const start = () => {
+      if (timer !== undefined) return
+      void refresh()
+      timer = window.setInterval(() => void refresh(), 10_000)
+    }
+    const stop = () => {
+      if (timer === undefined) return
+      window.clearInterval(timer)
+      timer = undefined
+    }
+    const onVisibility = () => {
+      if (document.hidden) stop()
+      else start()
+    }
+    if (!document.hidden) start()
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      stop()
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
   }, [refresh])
 
   return { catalog, error, loading, refresh, setCatalog, status }

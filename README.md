@@ -5,7 +5,7 @@ auditable et sans dépendance à l’infrastructure historique.
 
 Le MVP fournit déjà quatre surfaces cohérentes :
 
-- un nœud Bitcoin Core 31.0, pruned et sans wallet embarqué ;
+- un nœud Bitcoin Core 32.1, pruned et sans wallet embarqué ;
 - un mineur loterie SHA-256d, construit depuis les sources et désactivé par défaut ;
 - un store open source avec manifeste SDK, propositions et vote communautaire ;
 - un cockpit web et un agent pour écran ST7789 320×240.
@@ -54,6 +54,25 @@ le même lancement :
 
 Le lancement manuel reste possible avec `./scripts/bootstrap.sh`, puis
 `docker compose up -d --build`.
+
+### Déploiement d’images préconstruites
+
+Construire sur le boîtier coûte plusieurs Go d’écriture eMMC par mise à jour.
+`deploy.sh` construit sur la station de travail (ARM64, ou multi-arch vers un
+registre) et n’envoie que les images :
+
+```bash
+cp .env.deploy.example .env.deploy
+$EDITOR .env.deploy
+./deploy.sh --dry-run
+./deploy.sh                  # build arm64 + transfert SSH + redémarrage
+./deploy.sh --push           # multi-arch arm64/amd64 vers NODI_REGISTRY
+./deploy.sh --no-build       # compose et scripts seulement
+./deploy.sh --with-screen    # installe aussi l’agent d’écran Go
+```
+
+Le script élague images et cache sur le boîtier puis vérifie `/api/health`.
+Détails dans [le runbook](docs/RUNBOOK.md#mise-à-jour).
 
 Le cockpit devient disponible sur `http://ADRESSE_DU_BOITIER:8080`. Le port P2P
 Bitcoin `8333` est publié ; le RPC `8332` reste uniquement sur le réseau Docker
@@ -119,7 +138,16 @@ depuis une requête HTTP.
 
 ## Écran physique 320×240
 
-Une prévisualisation PNG peut être générée sans écran :
+L’agent Go rend la même image sans numpy ni Pillow, avec un binaire statique et
+environ 5 Mo de RSS au lieu de 18. Il demande Go 1.25+ sur la station de
+compilation ; le boîtier n’a besoin que du binaire.
+
+```bash
+make screen-test
+make screen-preview-go   # → hardware/screen-agent/preview-go.png
+```
+
+L’agent Python historique reste disponible pour comparer les rendus :
 
 ```bash
 python3 -m venv .venv-screen
@@ -158,7 +186,7 @@ docker compose config
 | Mineur loterie | build ARM64 validé, opt-in, pool joignable et capteur thermique testé | activation réelle requiert une adresse de payout |
 | Store | catalogue, validation, propositions, vote, audit | identité locale non résistante aux attaques Sybil |
 | Installation d’app | demande enregistrée après approbation | packaging/revue encore manuels |
-| Écran | rendu PNG et pilote ST7789 testé sur un boîtier NOD-I v1 | brochage à revalider sur les autres révisions |
+| Écran | agents Go et Python, rendu PNG et pilote ST7789 validés sur un boîtier NOD-I v1 | brochage à revalider sur les autres révisions |
 
 ## Origine et licence
 

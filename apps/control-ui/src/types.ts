@@ -19,9 +19,10 @@ export interface StatusPayload {
     pruned: boolean
     sizeOnDisk: number
     error?: string
+    stale?: boolean
   }
   miner: {
-    status: 'blocked' | 'disabled' | 'offline' | 'running' | 'stopped' | 'thermal-stop'
+    status: 'blocked' | 'disabled' | 'offline' | 'paused-sync' | 'running' | 'stopped' | 'thermal-stop'
     enabled: boolean
     pool: string
     worker: string
@@ -41,6 +42,7 @@ export interface StatusPayload {
     memoryUsedPercent: number
     temperatureC: number | null
     dataFreeBytes: number | null
+    bitcoinDataFreeBytes: number | null
   }
   attention: AttentionItem[]
 }

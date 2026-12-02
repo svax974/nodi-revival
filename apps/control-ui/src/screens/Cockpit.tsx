@@ -22,7 +22,10 @@ function duration(seconds: number): string {
 
 export function Cockpit({ status }: { status: StatusPayload }) {
   const bitcoinTone = status.bitcoin.status === 'online' ? 'healthy' : status.bitcoin.status === 'syncing' ? 'pending' : 'danger'
-  const minerTone = status.miner.status === 'running' ? 'healthy' : status.miner.status === 'thermal-stop' ? 'danger' : 'muted'
+  const minerTone = status.miner.status === 'running' ? 'healthy'
+    : status.miner.status === 'thermal-stop' ? 'danger'
+      : status.miner.status === 'paused-sync' ? 'pending'
+        : 'muted'
 
   return (
     <main className="cockpit" aria-label="État du boîtier">
@@ -49,7 +52,8 @@ export function Cockpit({ status }: { status: StatusPayload }) {
           <Metric label="DISQUE" value={bytes(status.bitcoin.sizeOnDisk)} detail={status.bitcoin.pruned ? 'pruned' : 'archive'} />
           <Metric label="CORE" value={status.bitcoin.version ? String(status.bitcoin.version) : 'n/a'} />
         </div>
-        {status.bitcoin.error ? <p className="inline-error">RPC: {status.bitcoin.error}</p> : null}
+        {status.bitcoin.stale ? <p className="inline-error">RPC lent: dernier état connu affiché</p> : null}
+        {status.bitcoin.error && !status.bitcoin.stale ? <p className="inline-error">RPC: {status.bitcoin.error}</p> : null}
       </section>
 
       <aside className="attention-rail panel" aria-labelledby="attention-title">
@@ -94,7 +98,11 @@ export function Cockpit({ status }: { status: StatusPayload }) {
           <Metric label="UPTIME" value={duration(status.device.uptimeSeconds)} />
           <Metric label="RAM" value={`${status.device.memoryUsedPercent}%`} />
           <Metric label="TEMP." value={status.device.temperatureC === null ? 'n/a' : `${status.device.temperatureC}°C`} />
-          <Metric label="LIBRE" value={bytes(status.device.dataFreeBytes)} />
+          <Metric
+            label="LIBRE"
+            value={bytes(status.device.bitcoinDataFreeBytes ?? status.device.dataFreeBytes)}
+            detail={status.device.bitcoinDataFreeBytes !== null ? 'chaîne' : 'store'}
+          />
         </div>
       </section>
     </main>

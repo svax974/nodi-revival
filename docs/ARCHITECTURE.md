@@ -18,11 +18,27 @@ control-ui (nginx) ---- /api ----> core-api :8787
                                       |  +-----> miner state/log (read-only)
                                       +--------> host metrics (read-only)
 
-screen-agent (host Python) ---- HTTP ----> core-api
+screen-agent (host, Go) ---- HTTP ----> core-api
 
 bitcoin-core <---- private Docker network ---- core-api
 lottery-miner ---- state volume (read-only) --> core-api
 ```
+
+## Status aggregation
+
+`core-api` is the only component that talks to Bitcoin RPC, the miner files and
+the host metrics. Every browser tab and the screen agent poll it, so the work is
+shared:
+
+- A single in-memory snapshot is reused for `STATUS_CACHE_MS` (3 s by default)
+  and concurrent requests join the same in-flight build.
+- `miner.log` is read as a bounded 128 KB tail, not the whole file. On the
+  reference box the previous full read cost ~18 MB of I/O every 10 s.
+- A failed Bitcoin RPC returns the last good snapshot for up to
+  `BITCOIN_STALE_MS` (5 min) with `stale: true` instead of flipping the cockpit
+  and the panel to `offline`.
+- Memory pressure uses `/proc/meminfo` `MemAvailable`, not `os.freemem()`, which
+  reports cache-excluded free memory and makes the box look full.
 
 ## Trust boundaries
 
@@ -46,20 +62,23 @@ lottery-miner ---- state volume (read-only) --> core-api
 | `examples/hello-nodi` | minimal third-party app example |
 | `infrastructure/bitcoin` | reproducible Bitcoin Core image |
 | `infrastructure/lottery-miner` | reproducible cpuminer image and safety wrapper |
-| `hardware/screen-agent` | ST7789 320×240 rendering and preview mode |
+| `hardware/screen-agent` | ST7789 320×240 rendering and preview mode (Python, legacy) |
+| `hardware/screen-agent-go` | same panel and payload in Go: static ARM64 binary, no numpy |
 
 ## Persistence
 
 - Bitcoin chain data: Docker volume `bitcoin-data` by default, or an explicit
   absolute host datadir through `BITCOIN_DATA_PATH`.
-- Store proposals, votes and audit events: volume `store-data` en lecture/écriture pour l’API.
-- Miner state and logs: volume `miner-data`, lu en lecture seule par l’API.
+- Store proposals, votes and audit events: volume `store-data`, read/write for the API.
+- Miner state and logs: volume `miner-data`, read-only for the API.
 - No wallet or seed is created by the MVP.
 
 JSON persistence is deliberate for the first community prototype: it is easy to
-inspect, back up and migrate. Writes are atomic and serialized by the single API
-process. A later multi-node control plane should replace it with a transactional
-database without changing the SDK contract.
+inspect, back up and migrate. Writes are atomic, compact (no indentation, which
+halved every rewrite on the eMMC) and serialized by the single API process. A
+later multi-node control plane should replace it with a transactional database
+without changing the SDK contract; the audit log is the first candidate once it
+outgrows a few MB.
 
 ## Runtime profiles
 
