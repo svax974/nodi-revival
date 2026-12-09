@@ -1,10 +1,10 @@
 # Écran ST7789 320×240
 
-L’écran physique est une synthèse de lecture : synchronisation Bitcoin, état du
-mineur, température, candidats du store et première alerte. Les actions restent
-dans le cockpit web pour éviter une opération sensible par erreur.
+L’écran physique affiche la synchronisation Bitcoin, l’état du mineur, la
+température, les candidats du store et la première alerte. L’agent Go propose
+aussi des réglages locaux et un visage animé quand le tactile est actif.
 
-Deux agents rendent exactement la même image et lisent le même fichier
+Les deux agents partagent le rendu de synthèse et lisent le même fichier
 `/etc/nodi/screen.json` :
 
 | Agent | Chemin | Dépendances | RSS observé |
@@ -16,6 +16,12 @@ Le paquet `ST7789` importe numpy, ce qui empêche de l’alléger côté Python 
 binaire Go supprime numpy, Pillow et l’interpréteur du boîtier.
 
 ## Prévisualiser sans matériel
+
+`./start_ui.sh` lance un cockpit de démonstration et un émulateur LCD
+sur `http://127.0.0.1:5173/screen`. Il affiche les mêmes images que le pilote
+du boîtier et convertit les clics et glissés en gestes tactiles. Les réglages
+modifiés sur l’écran sont visibles dans le cockpit de démo. Voir
+[le lancement sur ordinateur](../README.md#voir-le-mvp-en-2-minutes).
 
 Go :
 
@@ -43,8 +49,7 @@ La rotation logicielle par défaut est `0`, valeur compatible avec la matrice
 rectangulaire 320×240 du pilote ; utilisez `180` si le boîtier est inversé.
 Les révisions matérielles peuvent différer. Vérifiez le câblage avant de lancer
 le service ; le script d’installation conserve toujours un fichier
-`/etc/nodi/screen.json` existant. Le contrôleur tactile ST1633I historique
-n’est volontairement pas utilisé : l’écran du MVP reste en lecture seule.
+`/etc/nodi/screen.json` existant.
 
 ## Installer l’agent Go sur le boîtier
 
@@ -65,6 +70,38 @@ Ou en une commande avec `./deploy.sh --with-screen`.
 Le service crée un utilisateur non connecté `nodi-screen`, installe
 `/opt/nodi-screen-go/nodi-screen` et un service systemd durci avec
 `MemoryMax=48M`. Il ne modifie ni les partitions ni le stockage Bitcoin.
+
+## Activer le tactile Go
+
+1. Vérifiez le contrôleur avec `sudo evtest`. Le ST1633I historique utilise
+   I²C 10, adresse `0x55`, RESET sur GPIO 20 et INT sur GPIO 26. Si le
+   contrôleur est absent, vérifiez la configuration Device Tree du boîtier,
+   qui doit exposer le bus, l’adresse, la réinitialisation et l’interruption.
+   Le pilote `st1232` déclare le compatible `sitronix,st1633`.
+   [Pilote Linux](https://github.com/torvalds/linux/blob/master/drivers/input/touchscreen/st1232.c)
+2. Testez les quatre coins avec `sudo evtest /dev/input/eventN` et vérifiez
+   les événements `ABS_X`, `ABS_Y` et `BTN_TOUCH`. Utilisez
+   `udevadm info --attribute-walk --name=/dev/input/eventN` pour identifier
+   le parent I²C et créez `/etc/udev/rules.d/99-nodi-touch.rules`. Exemple
+   pour un parent `10-0055` vérifié :
+
+   ```udev
+   SUBSYSTEM=="input", KERNEL=="event*", KERNELS=="10-0055", GROUP="nodi-screen", MODE="0660", SYMLINK+="nodi-touch"
+   ```
+
+3. Rechargez les règles avec `sudo udevadm control --reload-rules` puis
+   `sudo udevadm trigger --subsystem-match=input`. Ajoutez
+   `"touchDevice": "/dev/nodi-touch"` à `/etc/nodi/screen.json`.
+4. Configurez le jeton avec [le script de réglages protégés](RUNBOOK.md#réglages-protégés)
+   et relancez `sudo systemctl restart nodi-screen`. Vérifiez les directions
+   des balayages et l’emplacement des zones tactiles sur le boîtier.
+
+Glissez horizontalement pour passer entre Bitcoin, Mineur, Réglages et
+[Visage](FACE_SCREEN.md).
+L’écran coupe son rétroéclairage après cinq minutes sans interaction par défaut.
+Le premier appui le rallume sur la même page. La veille est configurable de
+1 à 60 minutes ou sur « Jamais ». L’agent garde un affichage classique quand
+le périphérique tactile est absent ou incompatible.
 
 ## Installer l’agent Python (historique)
 

@@ -7,6 +7,7 @@ export interface AttentionItem {
 }
 
 export interface StatusPayload {
+  lora?: { phase: 'ready' | 'syncing' | 'disconnected' | 'unavailable'; simulated: boolean; nodeCount: number; messageCount: number }
   generatedAt: string
   bitcoin: {
     status: 'offline' | 'online' | 'syncing'
@@ -69,4 +70,11 @@ export interface CatalogApp {
 export interface CatalogPayload {
   apps: CatalogApp[]
   governance: { quorum: number; approvalPercent: number }
+}
+
+export interface Settings {
+  sleepMinutes: number
+  homePage: 'bitcoin' | 'miner'
+  minerEnabled: boolean
+  minerAvailable: boolean
 }

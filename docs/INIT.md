@@ -54,11 +54,11 @@ passer). `--dry-run` affiche ce qui changerait sans rien modifier.
   est conservée.
 - Le datadir (`--data-dir`, dans le point de montage) est créé avec le propriétaire
   `10001:10001` (l'utilisateur `bitcoin` de l'image) et le mode `0750`.
-- **Docker reste sur l'eMMC** : images et volumes `store-data` / `miner-data` ne
+- **Docker reste sur l'eMMC** : images et volumes `store-data`, `settings-data` et `miner-data` ne
   vont pas sur le SSD. Si la racine de Docker est ailleurs, le script la déplace
-  vers `--docker-root`, après avoir **sauvegardé le volume `nodi_store-data`**
-  (votes et audit du store, seule donnée irremplaçable) dans `backups/`, puis
-  l'avoir restauré. Les images sont reconstruites. L'ancienne racine n'est pas
+  vers `--docker-root` après avoir **sauvegardé les volumes `nodi_store-data`
+  et `nodi_settings-data`** dans `backups/`, puis les restaure.
+  Les images sont reconstruites. L'ancienne racine n'est pas
   supprimée.
 - Le script avertit, sans rien supprimer, si le SSD porte autre chose que le
   datadir, si un fichier de swap s'y trouve, ou si Docker y est placé.

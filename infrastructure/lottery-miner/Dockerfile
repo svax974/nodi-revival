@@ -19,7 +19,7 @@ RUN git clone --filter=blob:none https://github.com/pooler/cpuminer.git /src/cpu
 FROM debian:bookworm-slim
 
 RUN apt-get update \
- && apt-get install --no-install-recommends --yes ca-certificates curl gosu libcurl4 libjansson4 libssl3 \
+ && apt-get install --no-install-recommends --yes ca-certificates curl gosu jq libcurl4 libjansson4 libssl3 \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --gid 1000 miner \
  && useradd --uid 1000 --gid miner --home-dir /data --no-create-home miner

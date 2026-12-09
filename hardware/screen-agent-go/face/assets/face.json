@@ -1,0 +1,13 @@
+{
+  "background": "#234571",
+  "foreground": "#F0FAED",
+  "nose": [[116, 130], [128, 131], [160, 143], [193, 131], [203, 130], [196, 137], [160, 157], [124, 137]],
+  "expressions": [
+    {"id": "reference", "speechCurve": 8},
+    {"id": "neutre", "speechCurve": 0},
+    {"id": "content", "speechCurve": -12},
+    {"id": "enerve", "speechCurve": 5},
+    {"id": "fache", "speechCurve": 12},
+    {"id": "serein", "speechCurve": -6}
+  ]
+}

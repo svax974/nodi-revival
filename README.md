@@ -17,20 +17,30 @@ Le MVP fournit déjà quatre surfaces cohérentes :
 
 ## Voir le MVP en 2 minutes
 
-Le mode démo ne nécessite ni Docker ni nœud Bitcoin :
+Sur macOS ou Linux, lancez le cockpit de démonstration et le LCD virtuel depuis
+la racine du dépôt. Prérequis : Node.js 22.12+, npm et Go 1.25+.
 
 ```bash
-npm install
-NODI_DEMO=true npm run dev
+./start_ui.sh
 ```
 
-Dans un autre terminal :
+Ouvrez le cockpit sur `http://127.0.0.1:5173/` et le LCD sur
+`http://127.0.0.1:5173/screen`. Glissez et cliquez sur le LCD pour simuler le
+tactile. Le mot de passe des réglages de démo est `nodi-demo`. Les états
+de Bitcoin, du mineur et du boîtier sont simulés. Les votes et réglages de
+démo sont conservés dans `data/demo/`. Utilisez `Ctrl+C` pour arrêter les
+trois processus.
+
+Le scénario par défaut est `ready`. Deux variantes permettent de tester la
+synchronisation et la surchauffe. Activez le mineur dans Réglages pour voir
+son état simulé passer en pause :
 
 ```bash
-npm run dev:ui
+./start_ui.sh --scenario sync
+./start_ui.sh --scenario thermal --port 5180
 ```
 
-Ouvrez <http://localhost:5173>. Le proxy Vite envoie `/api` vers le port 8787.
+Le premier lancement peut télécharger les dépendances npm et Go.
 
 ## Lancer la stack sur un boîtier
 
@@ -157,8 +167,11 @@ python3 -m venv .venv-screen
   --output hardware/screen-agent/preview.png
 ```
 
-Sur le boîtier, suivez [le guide écran](docs/HARDWARE_SCREEN.md). L’écran est un
-cockpit de lecture : vote, configuration et installation restent dans le web.
+Sur le boîtier, suivez [le guide écran](docs/HARDWARE_SCREEN.md) pour activer
+le tactile de l’agent Go. Les pages Bitcoin, Mineur, Réglages et
+[Visage](docs/FACE_SCREEN.md) sont accessibles par balayage. La veille, la page
+d’accueil et la commande du mineur configuré
+sont aussi disponibles dans les [réglages web protégés](docs/RUNBOOK.md#réglages-protégés).
 
 ## Architecture et documentation
 
@@ -175,7 +188,7 @@ Validation complète :
 
 ```bash
 npm run check
-docker compose config
+docker compose config --quiet
 ```
 
 ## Ce qui est réellement implémenté
@@ -186,7 +199,7 @@ docker compose config
 | Mineur loterie | build ARM64 validé, opt-in, pool joignable et capteur thermique testé | activation réelle requiert une adresse de payout |
 | Store | catalogue, validation, propositions, vote, audit | identité locale non résistante aux attaques Sybil |
 | Installation d’app | demande enregistrée après approbation | packaging/revue encore manuels |
-| Écran | agents Go et Python, rendu PNG et pilote ST7789 validés sur un boîtier NOD-I v1 | brochage à revalider sur les autres révisions |
+| Écran | agents Go et Python, rendu PNG et pilote ST7789 validés sur un boîtier NOD-I v1 | tactile Go via Linux evdev, à valider sur le boîtier |
 
 ## Origine et licence
 

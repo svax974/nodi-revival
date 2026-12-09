@@ -66,6 +66,14 @@ export function resetBitcoinCache(): void {
 }
 
 export async function getBitcoinStatus(): Promise<BitcoinStatus> {
+  if (demoEnabled()) {
+    const ready = ['ready', 'thermal'].includes(process.env.NODI_DEMO_SCENARIO ?? '')
+    return {
+      status: ready ? 'online' : 'syncing', chain: 'main', blocks: ready ? 924110 : 901842,
+      headers: 924110, progress: ready ? 100 : 97.42, peers: 12, version: 320100,
+      pruned: true, sizeOnDisk: 188_743_680_000,
+    }
+  }
   try {
     const [chain, network] = await Promise.all([
       bitcoinRpc<{
@@ -94,12 +102,6 @@ export async function getBitcoinStatus(): Promise<BitcoinStatus> {
     return value
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    if (demoEnabled()) {
-      return {
-        status: 'syncing', chain: 'main', blocks: 901842, headers: 902114,
-        progress: 97.42, peers: 12, version: 310000, pruned: true, sizeOnDisk: 188_743_680_000,
-      }
-    }
     const stale = staleBitcoinSnapshot(lastGoodBitcoin, Date.now(), staleWindowMs(), message)
     if (stale) return stale
     return {
@@ -145,7 +147,23 @@ export function parseMinerLog(log: string): { acceptedShares: number; hashRateKh
   }
 }
 
-export async function getMinerStatus(): Promise<MinerStatus> {
+export async function getMinerStatus(simulatedEnabled = false): Promise<MinerStatus> {
+  if (demoEnabled()) {
+    const thermal = process.env.NODI_DEMO_SCENARIO === 'thermal'
+    const sync = (process.env.NODI_DEMO_SCENARIO ?? 'sync') === 'sync'
+    const status = !simulatedEnabled ? 'disabled' : thermal ? 'thermal-stop' : sync ? 'paused-sync' : 'running'
+    const message = {
+      disabled: 'Mineur simulé à l’arrêt',
+      'thermal-stop': 'Pause thermique simulée',
+      'paused-sync': 'En attente de la synchronisation simulée',
+      running: 'Mineur simulé en marche',
+    }[status]
+    return {
+      status, enabled: simulatedEnabled, pool: 'demo.local', worker: 'nodi-demo', threads: 1,
+      hashRateKh: status === 'running' ? 117.6 : 0, acceptedShares: status === 'running' ? 8 : 0,
+      bestDifficulty: 0, temperatureC: thermal ? 79 : 51.8, updatedAt: new Date().toISOString(), message,
+    }
+  }
   const statePath = process.env.MINER_STATE_PATH ?? './data/miner/state.json'
   const logPath = process.env.MINER_LOG_PATH ?? './data/miner/miner.log'
   try {
@@ -169,14 +187,6 @@ export async function getMinerStatus(): Promise<MinerStatus> {
       message: state.message ?? 'No miner state available',
     }
   } catch (error) {
-    if (demoEnabled()) {
-      return {
-        status: 'disabled', enabled: false, pool: 'public-pool.io:21496', worker: 'nodi',
-        threads: 1, hashRateKh: 0, acceptedShares: 0, bestDifficulty: 0,
-        temperatureC: 51.8, updatedAt: new Date().toISOString(),
-        message: 'Configuration requise avant le premier démarrage',
-      }
-    }
     if (process.env.MINER_ENABLED !== 'true') {
       return {
         status: 'disabled', enabled: false, pool: '', worker: '', threads: 0,
@@ -198,7 +208,7 @@ async function readTemperature(): Promise<number | null> {
     const raw = Number((await readFile(path, 'utf8')).trim())
     return Number.isFinite(raw) ? Math.round((raw > 1000 ? raw / 1000 : raw) * 10) / 10 : null
   } catch {
-    return demoEnabled() ? 51.8 : null
+    return null
   }
 }
 
@@ -237,6 +247,14 @@ async function freeBytes(path: string | undefined): Promise<number | null> {
 }
 
 export async function getDeviceStatus(): Promise<DeviceStatus> {
+  if (demoEnabled()) {
+    return {
+      hostname: 'nodi-demo', architecture: 'arm64', uptimeSeconds: 86400,
+      loadAverage: [0.24, 0.18, 0.21], memoryUsedPercent: 43.2,
+      temperatureC: process.env.NODI_DEMO_SCENARIO === 'thermal' ? 79 : 51.8,
+      dataFreeBytes: 9 * 1024 ** 3, bitcoinDataFreeBytes: 132 * 1024 ** 3,
+    }
+  }
   const dataPath = process.env.NODI_DATA_PATH ?? '/data'
   const bitcoinPath = process.env.NODI_BITCOIN_DATA_PATH
   const [dataFreeBytes, bitcoinDataFreeBytes, temperatureC, memory] = await Promise.all([

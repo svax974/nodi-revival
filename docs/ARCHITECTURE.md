@@ -18,7 +18,8 @@ control-ui (nginx) ---- /api ----> core-api :8787
                                       |  +-----> miner state/log (read-only)
                                       +--------> host metrics (read-only)
 
-screen-agent (host, Go) ---- HTTP ----> core-api
+screen-agent (host, Go) ---- HTTP ----> status via control-ui
+                   \---- host loopback :8788 ----> settings via control-ui
 
 bitcoin-core <---- private Docker network ---- core-api
 lottery-miner ---- state volume (read-only) --> core-api
@@ -45,8 +46,8 @@ shared:
 - Only Bitcoin P2P (`8333`) and the web UI (`8080` by default) bind to the host.
 - Bitcoin RPC is private to the Docker network.
 - The API never mounts `/var/run/docker.sock`.
-- The screen agent reads status and writes pixels; it has no install or wallet
-  authority.
+- The screen agent reads status and writes pixels. With an opt-in touchscreen
+  and a scoped token it also reads and updates the three device settings.
 - The miner is a separate, opt-in process with CPU/thread and thermal limits.
 - Community manifests are data. Approval permits packaging review, not direct
   execution from an arbitrary URL.
@@ -71,6 +72,10 @@ shared:
   absolute host datadir through `BITCOIN_DATA_PATH`.
 - Store proposals, votes and audit events: volume `store-data`, read/write for the API.
 - Miner state and logs: volume `miner-data`, read-only for the API.
+- Device settings: volume `settings-data`, written atomically by the API and
+  mounted read-only by the miner. The API validates updates from both clients.
+  The miner supervisor polls this volume for the desired state and publishes
+  its actual state through `miner-data`.
 - No wallet or seed is created by the MVP.
 
 JSON persistence is deliberate for the first community prototype: it is easy to
@@ -85,6 +90,28 @@ outgrows a few MB.
 - Default profile: Bitcoin, API and control UI.
 - `miner` profile: adds the lottery miner only after explicit configuration.
 - Hardware display: host systemd service, not part of the Docker failure domain.
+- Local UI demo: `./start_ui.sh` starts the API with simulated status, Vite
+  and the Go screen agent. The emulator replaces the display and touch
+  transports while reusing the agent's render and gesture logic.
+
+## Settings access
+
+The cockpit uses an HTTPS origin, a password and a 12-hour session held in
+API memory. Browser writes must come from the configured origin. The LCD uses
+a separate token through the loopback listener. The public web proxy strips
+the screen authorization headers. Neither settings path runs Docker commands.
+
+## Optional Meshtastic radio
+
+The host service `vx-lora` owns the USB serial port. The optional
+`compose.lora.yaml` override mounts its Unix socket into the Node API.
+Set `NODI_LORA_TOKEN` to the host service token. Native development can use
+`NODI_LORA_PORT` to reach a service listening on host loopback.
+
+The settings operator session protects the web journal and sends. The
+LCD home screen reads the phase, node count and message count from the
+existing status payload. A radio outage leaves Bitcoin and miner controls
+available.
 
 ## Process supervision
 

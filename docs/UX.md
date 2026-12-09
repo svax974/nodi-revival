@@ -21,8 +21,9 @@ behavior before visual styling.
   logs available and offer retry without duplicating the operation.
 - **Required states:** empty, loading, partial, stale, offline, permission
   blocked, long-running, success and error.
-- **Handoff constraints:** the 320×240 display is read-only; risky changes stay
-  in the web UI; installation never bypasses approval and local review.
+- **Handoff constraints:** the 320×240 display offers device preferences and
+  the switch for a provisioned miner. Installation requires approval and
+  local review.
 
 ## Operator journey
 
@@ -98,7 +99,8 @@ binding.
 | Store | core, approved and candidate apps | inspect app |
 | App detail | source, license, permissions, votes, install state | vote or request install |
 | SDK | manifest steps and validation command | copy example |
-| Hardware display | rotating Bitcoin/miner/store summaries | none (read-only) |
+| Hardware display | Bitcoin, miner, settings and [face](FACE_SCREEN.md) pages | swipe, wake, adjust sleep, choose home page, toggle the configured miner, change expression and preview speech |
+| Settings | protected web page and LCD controls | adjust sleep, choose home page, toggle the configured miner |
 
 ## Freshness and polling
 
@@ -111,5 +113,12 @@ binding.
 - Miner `paused-sync` is a normal, non-error state: amber, with the reason in
   the attention rail. Red is reserved for `thermal-stop`, `blocked` and
   `offline`.
-- The hardware display redraws only when the payload changes (ignoring
-  `generatedAt`), so a stable node does not rewrite the SPI bus every poll.
+- The hardware display redraws only when the displayed data, page, settings
+  or face pose changes. The node status ignores `generatedAt`.
+- Touch enables display sleep after five minutes of inactivity by default.
+  The delay can be set from 1 to 60 minutes or to « Jamais ». The wake tap is
+  consumed and the current page is retained. The home page applies at agent
+  startup.
+- The miner switch displays the requested state. The live state can still be
+  paused for sync or temperature. Enabling requires an already provisioned,
+  active miner profile.

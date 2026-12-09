@@ -9,30 +9,36 @@ import (
 // Config mirrors hardware/screen-agent/config.example.json so both agents can
 // share the same /etc/nodi/screen.json.
 type Config struct {
-	APIURL        string `json:"apiUrl"`
-	Width         int    `json:"width"`
-	Height        int    `json:"height"`
-	Rotation      int    `json:"rotation"`
-	SPIPort       int    `json:"spiPort"`
-	SPIChipSelect int    `json:"spiChipSelect"`
-	DCPin         int    `json:"dcPin"`
-	BacklightPin  int    `json:"backlightPin"`
-	ResetPin      int    `json:"resetPin"`
-	PollSeconds   int    `json:"pollSeconds"`
+	localEmulator     bool
+	APIURL            string `json:"apiUrl"`
+	SettingsURL       string `json:"settingsUrl"`
+	SettingsTokenPath string `json:"settingsTokenPath"`
+	TouchDevice       string `json:"touchDevice"`
+	Width             int    `json:"width"`
+	Height            int    `json:"height"`
+	Rotation          int    `json:"rotation"`
+	SPIPort           int    `json:"spiPort"`
+	SPIChipSelect     int    `json:"spiChipSelect"`
+	DCPin             int    `json:"dcPin"`
+	BacklightPin      int    `json:"backlightPin"`
+	ResetPin          int    `json:"resetPin"`
+	PollSeconds       int    `json:"pollSeconds"`
 }
 
 func defaultConfig() Config {
 	return Config{
-		APIURL:        "http://127.0.0.1:8080/api/screen",
-		Width:         320,
-		Height:        240,
-		Rotation:      0,
-		SPIPort:       0,
-		SPIChipSelect: 0,
-		DCPin:         23,
-		BacklightPin:  6,
-		ResetPin:      24,
-		PollSeconds:   15,
+		APIURL:            "http://127.0.0.1:8080/api/screen",
+		SettingsURL:       "http://127.0.0.1:8788/api/settings",
+		SettingsTokenPath: "/etc/nodi/screen-settings.token",
+		Width:             320,
+		Height:            240,
+		Rotation:          0,
+		SPIPort:           0,
+		SPIChipSelect:     0,
+		DCPin:             23,
+		BacklightPin:      6,
+		ResetPin:          24,
+		PollSeconds:       15,
 	}
 }
 

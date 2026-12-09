@@ -1,0 +1,7 @@
+services:
+  api:
+    environment:
+      NODI_LORA_SOCKET: /run/vx-lora/radio.sock
+      NODI_LORA_TOKEN: ${NODI_LORA_TOKEN:?Define the radio token}
+    volumes:
+      - /run/vx-lora:/run/vx-lora:ro

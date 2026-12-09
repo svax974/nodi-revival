@@ -21,8 +21,16 @@ var (
 	colAlert      = color.RGBA{0x0d, 0x12, 0x0e, 0xff}
 )
 
+type LoraSummary struct {
+	Phase        string `json:"phase"`
+	Simulated    bool   `json:"simulated"`
+	NodeCount    int    `json:"nodeCount"`
+	MessageCount int    `json:"messageCount"`
+}
+
 type Payload struct {
-	GeneratedAt string `json:"generatedAt"`
+	Lora        *LoraSummary `json:"lora"`
+	GeneratedAt string       `json:"generatedAt"`
 	Bitcoin     struct {
 		Status   string  `json:"status"`
 		Progress float64 `json:"progress"`
@@ -43,6 +51,21 @@ type Payload struct {
 		Level   string `json:"level"`
 		Message string `json:"message"`
 	} `json:"attention"`
+}
+
+func loraLabel(summary LoraSummary) (string, color.RGBA) {
+	prefix := "LORA"
+	if summary.Simulated {
+		prefix = "LORA DEMO"
+	}
+	switch summary.Phase {
+	case "ready":
+		return fmt.Sprintf("%s %dN / %d MSG", prefix, summary.NodeCount, summary.MessageCount), colGreen
+	case "syncing":
+		return prefix + " SYNC", colAmber
+	default:
+		return prefix + " HORS LIGNE", colRed
+	}
 }
 
 func statusColor(status string) color.RGBA {
@@ -100,7 +123,11 @@ func Render(payload Payload, dst *image.RGBA) *image.RGBA {
 	fillRect(dst, 0, 0, 320, 240, colBackground)
 
 	drawText(dst, 12, 9, "NOD-I", 18, colGreen, true)
-	drawText(dst, 79, 14, "COMMUNITY NODE", 10, colMuted, true)
+	label, ink := "COMMUNITY NODE", colMuted
+	if payload.Lora != nil {
+		label, ink = loraLabel(*payload.Lora)
+	}
+	drawText(dst, 79, 14, label, 10, ink, true)
 	tempLabel := "--°C"
 	tempColor := colGreen
 	if payload.Device.TemperatureC != nil {

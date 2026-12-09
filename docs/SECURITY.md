@@ -13,7 +13,8 @@ Le MVP ne gère ni seed ni clé privée et lance Bitcoin Core avec
 
 ## Frontières
 
-- seul le port web 8080 et le P2P Bitcoin 8333 sont publiés ;
+- le port web 8080 et le P2P Bitcoin 8333 sont publiés. Le port 8788 des
+  réglages LCD est réservé à la boucle locale IPv4 ;
 - le RPC 8332 reste sur le réseau Docker privé ;
 - l’API web ne monte jamais le Docker socket ;
 - le conteneur web perd toutes ses capabilities ; les entrypoints de Bitcoin,
@@ -24,17 +25,26 @@ Le MVP ne gère ni seed ni clé privée et lance Bitcoin Core avec
   de reprendre un ancien datadir root en mode `0700`. `bitcoind` s’exécute
   ensuite sous l’UID dédié `10001`, sans cette capacité ;
 - le mineur est un profil Compose séparé, sans privilège et opt-in ;
-- l’écran ne fait que lire `/api/screen` ; l’agent Go tourne sous
-  `MemoryMax=48M` sans accès disque en écriture ;
+- l’agent Go lit `/api/screen` et tourne sous `MemoryMax=48M` sans accès disque
+  en écriture. Son jeton autorise uniquement `GET` et `PATCH` sur
+  `/api/settings` par le proxy local. Le proxy Web efface les en-têtes
+  réservés à l’écran ;
 - chaque service a une limite mémoire, un plafond de processus
   (`pids_limit`) et des journaux plafonnés (10 Mo × 3) pour qu’un journal
   bavard ne remplisse pas l’eMMC ni ne provoque un OOM global ;
 - l’API tourne avec `--max-old-space-size=256` : une entrée `miner.log`
   anormalement grosse ne peut plus faire enfler le tas Node sans limite.
 
-Le cockpit n’a pas encore d’authentification. Il doit donc rester sur un LAN de
-confiance ou derrière un VPN/reverse proxy authentifié. Ne publiez jamais le
-port 8080 directement sur Internet.
+La page Web Réglages utilise un mot de passe haché par scrypt, un cookie
+`Secure`, `HttpOnly` et `SameSite=Strict`, et la vérification de l’origine
+HTTPS pour les modifications. Les autres pages du cockpit restent réservées
+au LAN de confiance ou à un VPN/reverse proxy authentifié. Ne publiez jamais
+le port 8080 directement sur Internet. Voir la [configuration HTTPS](RUNBOOK.md#réglages-protégés).
+
+Le lanceur `./start_ui.sh` utilise HTTP sur `127.0.0.1` avec des données et
+des identifiants de démonstration. Les trois services de démo écoutent sur
+la boucle locale. Le serveur conserve la vérification d’origine et utilise
+un état séparé dans `data/demo/`.
 
 ## Chaîne de dépendances
 

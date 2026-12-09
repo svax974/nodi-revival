@@ -93,6 +93,10 @@ services:
       BITCOIN_STALE_MS: ${BITCOIN_STALE_MS:-300000}
       STATUS_CACHE_MS: ${STATUS_CACHE_MS:-3000}
       STORE_DATA_PATH: /data/store/store.json
+      SETTINGS_DATA_PATH: /data/settings/settings.json
+      NODI_SETTINGS_ORIGIN: ${NODI_SETTINGS_ORIGIN:-}
+      NODI_SETTINGS_PASSWORD_HASH: ${NODI_SETTINGS_PASSWORD_HASH:-}
+      NODI_SCREEN_TOKEN: ${NODI_SCREEN_TOKEN:-}
       CATALOG_DIRS: /app/catalog,/app/examples
       NODI_DATA_PATH: /data/store
       NODI_BITCOIN_DATA_PATH: /data/bitcoin
@@ -103,6 +107,7 @@ services:
       MINER_MAX_TEMP_C: ${MINER_MAX_TEMP_C:-75}
     volumes:
       - store-data:/data/store
+      - settings-data:/data/settings
       - miner-data:/data/miner:ro
       # Read-only view of the datadir, only used to report the real free space
       # of the disk that holds the chain (not the eMMC store volume).
@@ -142,7 +147,8 @@ services:
       api:
         condition: service_healthy
     ports:
-      - "${NODI_HTTP_PORT:-8080}:8080"
+      - "${NODI_HTTP_BIND:+${NODI_HTTP_BIND}:}${NODI_HTTP_PORT:-8080}:8080"
+      - "127.0.0.1:8788:8788"
     networks:
       - nodi-private
     read_only: true
@@ -184,9 +190,11 @@ services:
       # cores are better spent on Bitcoin during initial block download.
       MINER_PAUSE_DURING_SYNC: ${MINER_PAUSE_DURING_SYNC:-true}
       NODI_API_URL: http://api:8787/api/status
+      MINER_SETTINGS_PATH: /data/settings/settings.json
       HOST_THERMAL_PATH: /host-thermal/thermal_zone0/temp
     volumes:
       - miner-data:/data/miner
+      - settings-data:/data/settings:ro
       - /sys/devices/virtual/thermal:/host-thermal:ro
     networks:
       - nodi-private
@@ -216,3 +224,4 @@ volumes:
   bitcoin-data:
   store-data:
   miner-data:
+  settings-data:

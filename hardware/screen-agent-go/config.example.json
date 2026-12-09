@@ -1,5 +1,8 @@
 {
   "apiUrl": "http://127.0.0.1:8080/api/screen",
+  "settingsUrl": "http://127.0.0.1:8788/api/settings",
+  "settingsTokenPath": "/etc/nodi/screen-settings.token",
+  "touchDevice": "",
   "width": 320,
   "height": 240,
   "rotation": 0,

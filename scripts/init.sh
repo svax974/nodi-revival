@@ -467,30 +467,30 @@ print(json.dumps(data, indent=2, sort_keys=True))
 PY
 }
 
-store_volume=nodi_store-data
 STORE_BACKUP=""
+SETTINGS_BACKUP=""
 
-# The store (votes, audit) is the one irreplaceable piece of data: Docker's named
-# volume lives inside the Docker root, so it is saved before the root moves and
-# restored after. Images are simply rebuilt, miner state is disposable.
-backup_store_volume() {
-  docker volume inspect "$store_volume" >/dev/null 2>&1 || return 0
-  name="store-data-$(date +%Y%m%d%H%M%S).tar.gz"
-  STORE_BACKUP="$repo_dir/backups/$name"
-  say "Backing up the store volume to $STORE_BACKUP"
+# The store and settings live in the Docker root. Preserve them on relocation.
+backup_volume() {
+  volume=$1
+  archive=$2
+  say "Backing up $volume to $archive"
   run mkdir -p "$repo_dir/backups"
   run chmod 0700 "$repo_dir/backups"
-  run docker run --rm --volume "$store_volume":/source:ro --volume "$repo_dir/backups":/backup \
-    alpine:3.23.3 tar -czf "/backup/$name" -C /source .
+  run docker run --rm --volume "$volume":/source:ro --volume "$repo_dir/backups":/backup \
+    alpine:3.23.3 tar -czf "/backup/$(basename "$archive")" -C /source .
 }
 
-restore_store_volume() {
-  [ -n "$STORE_BACKUP" ] || return 0
-  say "Restoring the store volume from $STORE_BACKUP"
+restore_volume() {
+  volume_key=$1
+  archive=$2
+  [ -n "$archive" ] || return 0
+  volume=nodi_$volume_key
+  say "Restoring $volume from $archive"
   run docker volume create --label com.docker.compose.project=nodi \
-    --label com.docker.compose.volume=store-data "$store_volume"
-  run docker run --rm --volume "$store_volume":/target --volume "$repo_dir/backups":/backup:ro \
-    alpine:3.23.3 sh -c "cd /target && tar -xzf /backup/$(basename "$STORE_BACKUP")"
+    --label "com.docker.compose.volume=$volume_key" "$volume"
+  run docker run --rm --volume "$volume":/target --volume "$repo_dir/backups":/backup:ro \
+    alpine:3.23.3 tar -xzf "/backup/$(basename "$archive")" -C /target
 }
 
 setup_docker_root() {
@@ -508,7 +508,15 @@ setup_docker_root() {
   if [ "$current" != "$DOCKER_ROOT" ]; then
     say "Docker root: $current -> $DOCKER_ROOT"
     run mkdir -p "$DOCKER_ROOT"
-    backup_store_volume
+    backup_stamp=$(date +%Y%m%d%H%M%S)
+    if docker volume inspect nodi_store-data >/dev/null 2>&1; then
+      STORE_BACKUP="$repo_dir/backups/store-data-$backup_stamp.tar.gz"
+      backup_volume nodi_store-data "$STORE_BACKUP"
+    fi
+    if docker volume inspect nodi_settings-data >/dev/null 2>&1; then
+      SETTINGS_BACKUP="$repo_dir/backups/settings-data-$backup_stamp.tar.gz"
+      backup_volume nodi_settings-data "$SETTINGS_BACKUP"
+    fi
     run systemctl stop docker.service docker.socket containerd.service
     json=$(mktemp)
     if [ "$DOCKER_ROOT" = /var/lib/docker ]; then
@@ -529,7 +537,8 @@ setup_docker_root() {
     if [ "$DRY_RUN" = 0 ]; then
       [ "$(docker_root_now)" = "$DOCKER_ROOT" ] || die "Docker did not come back on $DOCKER_ROOT"
     fi
-    restore_store_volume
+    restore_volume store-data "$STORE_BACKUP"
+    restore_volume settings-data "$SETTINGS_BACKUP"
     say "Docker now runs on $DOCKER_ROOT. The old root $current is left in place: delete it yourself once everything works."
   fi
 

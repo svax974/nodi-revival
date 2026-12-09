@@ -15,9 +15,10 @@ point de départ reproductible, pas de garantie pour toutes les révisions.
 | Tactile historique | ST1633I, I²C 10, adresse `0x55`, RESET 20, INT 26 |
 | Réseau | Ethernet RJ45 |
 
-Le MVP n’utilise pas le tactile : les actions risquées restent dans le cockpit
-web. Le ventilateur et les LED historiques sont inventoriés séparément avant
-toute réécriture de leur service.
+L’agent Go peut utiliser le tactile lorsqu’un pilote Linux expose ses
+événements. Voir l’[activation tactile](HARDWARE_SCREEN.md#activer-le-tactile-go).
+Le ventilateur et les LED historiques sont inventoriés séparément avant toute
+réécriture de leur service.
 
 ## Connecteur DEBUG et boutons
 

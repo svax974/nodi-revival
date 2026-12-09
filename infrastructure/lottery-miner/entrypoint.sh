@@ -10,6 +10,7 @@ set -eu
 : "${MINER_LOG_MAX_BYTES:=5242880}"
 : "${MINER_PAUSE_DURING_SYNC:=true}"
 : "${NODI_API_URL:=http://api:8787/api/status}"
+: "${MINER_SETTINGS_PATH:=/data/settings/settings.json}"
 : "${HOST_THERMAL_PATH:=/host-thermal/thermal_zone0/temp}"
 
 state_dir=/data/miner
@@ -17,6 +18,8 @@ state_file="$state_dir/state.json"
 log_file="$state_dir/miner.log"
 last_state_payload=""
 last_state_epoch=0
+control_available=false
+requested=false
 
 if [ "$(id -u)" -eq 0 ]; then
   mkdir -p "$state_dir"
@@ -38,12 +41,15 @@ write_state() {
   now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   # The fingerprint excludes updatedAt and the temperature so a stable miner
   # writes a heartbeat once a minute, not on every 10 s loop iteration.
-  fingerprint="$state_status|$state_message"
+  fingerprint="$state_status|$state_message|$control_available|$requested"
   if [ "$force" != 1 ] && [ "$fingerprint" = "$last_state_payload" ] && [ $((now_epoch - last_state_epoch)) -lt 60 ]; then
     return 0
   fi
-  payload=$(printf '{"status":"%s","enabled":%s,"pool":"%s","worker":"%s","threads":%s,"temperatureC":%s,"updatedAt":"%s","message":"%s"}' \
-    "$state_status" "$MINER_ENABLED" "$MINER_POOL" "$MINER_WORKER" "$MINER_THREADS" "$state_temp" "$now" "$state_message")
+  payload=$(jq -nc --arg status "$state_status" --argjson enabled "$requested" \
+    --argjson available "$control_available" --arg pool "$MINER_POOL" --arg worker "$MINER_WORKER" \
+    --arg threads "$MINER_THREADS" --arg temp "$state_temp" --arg updated "$now" --arg message "$state_message" \
+    '{status:$status,enabled:$enabled,controlAvailable:$available,pool:$pool,worker:$worker,
+      threads:($threads|tonumber? // 0),temperatureC:($temp|tonumber? // null),updatedAt:$updated,message:$message}')
   printf '%s\n' "$payload" > "$state_file.$$.tmp"
   mv -f "$state_file.$$.tmp" "$state_file"
   last_state_payload=$fingerprint
@@ -80,8 +86,40 @@ case "$MINER_ADDRESS" in *[!A-Za-z0-9]*) write_state blocked "MINER_ADDRESS cont
 case "$MINER_POOL" in stratum+tcp://*) ;; *) write_state blocked "MINER_POOL must start with stratum+tcp://" "" 1; exit 64 ;; esac
 case "$MINER_POOL" in *[!A-Za-z0-9+.:/_-]*) write_state blocked "MINER_POOL contains unsupported characters" "" 1; exit 64 ;; esac
 
+control_available=true
 touch "$log_file"
 miner_pid=
+
+mining_requested() {
+  # With no saved override, retain the explicit operator opt-in above.
+  if [ ! -e "$MINER_SETTINGS_PATH" ]; then
+    requested=true
+    return 0
+  fi
+  preference=$(jq -sr '
+    if length != 1 or (.[0] | type) != "object" then error("invalid settings")
+    elif (.[0].minerEnabled | type) == "boolean" or .[0].minerEnabled == null
+    then .[0].minerEnabled | tostring
+    else error("invalid miner preference")
+    end
+  ' "$MINER_SETTINGS_PATH" 2>/dev/null) || preference=invalid
+  case "$preference" in
+    null|true) requested=true ;;
+    *) requested=false ;;
+  esac
+  [ "$requested" = true ]
+}
+
+wait_before_retry() {
+  remaining=$1
+  while [ "$remaining" -gt 0 ]; do
+    interval=10
+    [ "$remaining" -ge "$interval" ] || interval=$remaining
+    sleep "$interval"
+    mining_requested || return 0
+    remaining=$((remaining - interval))
+  done
+}
 
 read_temperature() {
   temperature=null
@@ -110,6 +148,8 @@ stop_miner() {
     kill "$miner_pid"
     wait "$miner_pid" 2>/dev/null || true
   fi
+  control_available=false
+  requested=false
   read_temperature
   write_state stopped "Miner stopped by signal" "${temperature:-null}" 1
   exit 0
@@ -118,16 +158,21 @@ trap stop_miner INT TERM
 
 while :; do
   read_temperature
+  if ! mining_requested; then
+    write_state disabled "Mining disabled in settings" "$temperature"
+    sleep 5
+    continue
+  fi
   if [ "$temperature" != null ] && [ "$temperature" -ge "$MINER_MAX_TEMP_C" ]; then
-    write_state thermal-stop "Thermal limit reached; miner is paused" "$temperature" 1
-    sleep 30
+    write_state thermal-stop "Thermal limit reached; miner is paused" "$temperature"
+    wait_before_retry 30
     continue
   fi
 
   progress=$(sync_progress)
   if [ -n "$progress" ] && awk -v p="$progress" 'BEGIN { exit !(p < 99.99) }'; then
-    write_state paused-sync "Waiting for Bitcoin sync (${progress}%)" "$temperature" 1
-    sleep 60
+    write_state paused-sync "Waiting for Bitcoin sync (${progress}%)" "$temperature"
+    wait_before_retry 60
     continue
   fi
 
@@ -151,9 +196,14 @@ while :; do
     sleep 10
     ticks=$((ticks + 1))
     read_temperature
+    if ! mining_requested; then
+      kill "$miner_pid" 2>/dev/null || true
+      write_state disabled "Mining disabled in settings" "$temperature"
+      break
+    fi
     if [ "$temperature" != null ] && [ "$temperature" -ge "$MINER_MAX_TEMP_C" ]; then
       write_state thermal-stop "Thermal limit reached; stopping miner" "$temperature" 1
-      kill "$miner_pid"
+      kill "$miner_pid" 2>/dev/null || true
       thermal_stop=true
       break
     fi
@@ -163,7 +213,7 @@ while :; do
       progress=$(sync_progress)
       if [ -n "$progress" ] && awk -v p="$progress" 'BEGIN { exit !(p < 99.99) }'; then
         write_state paused-sync "Waiting for Bitcoin sync (${progress}%)" "$temperature" 1
-        kill "$miner_pid"
+        kill "$miner_pid" 2>/dev/null || true
         sync_stop=true
         break
       fi
@@ -173,12 +223,14 @@ while :; do
 
   wait "$miner_pid" 2>/dev/null || true
   miner_pid=
-  if [ "$thermal_stop" = true ]; then
-    sleep 30
+  if [ "$requested" = false ]; then
+    continue
+  elif [ "$thermal_stop" = true ]; then
+    wait_before_retry 30
   elif [ "$sync_stop" = true ]; then
-    sleep 60
+    wait_before_retry 60
   else
     write_state offline "Miner exited; retrying in 15 seconds" "$temperature" 1
-    sleep 15
+    wait_before_retry 15
   fi
 done

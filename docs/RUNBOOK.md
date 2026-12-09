@@ -55,7 +55,7 @@ vous souhaitez activer immédiatement le minage opt-in.
 
 ```bash
 ./scripts/bootstrap.sh
-docker compose config
+docker compose config --quiet
 docker compose up -d --build
 docker compose ps
 docker compose logs -f --tail=100 bitcoin api control-ui
@@ -85,7 +85,7 @@ le mineur `disabled`.
 
 ```bash
 ./scripts/bootstrap.sh
-docker compose config
+docker compose config --quiet
 docker compose up -d --build --no-deps api
 docker compose up -d --build --no-deps control-ui
 curl --fail http://127.0.0.1:8080/api/health
@@ -159,6 +159,11 @@ Pour désactiver durablement, remettez `MINER_ENABLED=false` dans `.env`. Le
 mineur se met en pause si le capteur atteint `MINER_MAX_TEMP_C` ; si le capteur
 n’est pas disponible, surveillez la température du boîtier manuellement.
 
+Quand le profil est démarré et configuré, le commutateur dans Réglages agit
+sur le processus de minage dans le conteneur. Le superviseur vérifie le
+réglage toutes les 5 à 10 secondes, hors délai des requêtes à l’API, et
+applique les pauses de sécurité. `MINER_ENABLED=false` reste prioritaire.
+
 Quand `MINER_PAUSE_DURING_SYNC=true` (défaut), le superviseur interroge
 `/api/status` et publie `paused-sync` tant que Bitcoin n’a pas atteint 99,99 %.
 C’est volontaire : un thread de minage à 100 % CPU ralentit la validation et
@@ -172,6 +177,41 @@ Sur certains noyaux NOD-I historiques, Docker peut signaler que la limite
 mémoire du conteneur n’est pas supportée par les cgroups. Le mineur conserve sa
 limite à un thread et son arrêt thermique, mais la limite `256m` n’est alors pas
 appliquée par le noyau. Ne masquez pas cet avertissement dans un diagnostic.
+
+## Réglages protégés
+
+1. Servez le cockpit derrière un reverse proxy HTTPS avec un certificat
+   accepté par les navigateurs. Pour un proxy sur le boîtier, ajoutez
+   `NODI_HTTP_BIND=127.0.0.1` dans `.env` et pointez le proxy vers
+   `http://127.0.0.1:8080`. Exemple Caddy pour un nom local :
+
+   ```caddyfile
+   nodi.lan {
+       tls internal
+       reverse_proxy 127.0.0.1:8080
+   }
+   ```
+
+   Faites résoudre `nodi.lan` vers le NOD-I et installez l’autorité locale du
+   proxy sur les navigateurs qui accèdent à ce nom.
+2. Sur le boîtier, lancez la commande suivante depuis le dépôt. Omettez
+   `--screen` pour activer le Web seul. L’option `--screen` suppose que
+   [l’agent Go](HARDWARE_SCREEN.md#installer-lagent-go-sur-le-boîtier) est déjà
+   installé.
+
+   ```bash
+   sudo python3 scripts/configure-settings.py https://nodi.lan --screen
+   docker compose up -d api control-ui
+   ```
+
+3. Ouvrez `https://nodi.lan/settings` et identifiez-vous avec le mot de passe
+   choisi. La session expire au bout de 12 h ou lors du redémarrage de l’API.
+   Le LCD lit le jeton dédié dans `/etc/nodi/screen-settings.token` et utilise
+   `http://127.0.0.1:8788/api/settings`.
+
+Les réglages sont conservés dans le volume `nodi_settings-data`. Utilisez la
+procédure ci-dessous avec ce volume et un nom d’archive distinct pour les
+sauvegarder. Gardez une copie privée de `.env` et du jeton LCD.
 
 ## Sauvegarde
 

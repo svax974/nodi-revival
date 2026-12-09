@@ -222,6 +222,16 @@ func (d *Display) Show(img *image.RGBA) error {
 	return nil
 }
 
+func (d *Display) Backlight(on bool) error {
+	if d.bl == nil {
+		return fmt.Errorf("backlight unavailable")
+	}
+	if on {
+		return d.bl.Out(gpio.High)
+	}
+	return d.bl.Out(gpio.Low)
+}
+
 func (d *Display) Close() error {
 	if d.bl != nil {
 		_ = d.bl.Out(gpio.Low)

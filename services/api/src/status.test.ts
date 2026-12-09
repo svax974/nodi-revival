@@ -5,12 +5,38 @@ import { join } from 'node:path'
 import test from 'node:test'
 import {
   bitcoinRpcTimeoutMs,
+  getBitcoinStatus,
+  getDeviceStatus,
   getMinerStatus,
   parseMeminfo,
   parseMinerLog,
   readTail,
   staleBitcoinSnapshot,
 } from './status.js'
+
+test('simulates all status sources without calling Bitcoin RPC', async (t) => {
+  const previousDemo = process.env.NODI_DEMO
+  const previousScenario = process.env.NODI_DEMO_SCENARIO
+  t.after(() => {
+    if (previousDemo === undefined) delete process.env.NODI_DEMO
+    else process.env.NODI_DEMO = previousDemo
+    if (previousScenario === undefined) delete process.env.NODI_DEMO_SCENARIO
+    else process.env.NODI_DEMO_SCENARIO = previousScenario
+  })
+  const rpc = t.mock.method(globalThis, 'fetch', () => { throw new Error('RPC called in demo mode') })
+  process.env.NODI_DEMO = 'true'
+  process.env.NODI_DEMO_SCENARIO = 'sync'
+  assert.equal((await getBitcoinStatus()).status, 'syncing')
+  assert.equal((await getMinerStatus()).status, 'disabled')
+  assert.equal((await getMinerStatus(true)).status, 'paused-sync')
+  process.env.NODI_DEMO_SCENARIO = 'ready'
+  assert.equal((await getBitcoinStatus()).progress, 100)
+  assert.equal((await getMinerStatus(true)).status, 'running')
+  process.env.NODI_DEMO_SCENARIO = 'thermal'
+  assert.equal((await getMinerStatus(true)).status, 'thermal-stop')
+  assert.equal((await getDeviceStatus()).temperatureC, 79)
+  assert.equal(rpc.mock.callCount(), 0)
+})
 
 test('uses a safe Bitcoin RPC timeout', () => {
   assert.equal(bitcoinRpcTimeoutMs(undefined), 15000)
