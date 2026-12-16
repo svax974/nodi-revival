@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"nodi/screen-agent-go/face"
+	"nodi/screen-agent-go/avatar"
 )
 
 type Page int
@@ -35,6 +35,7 @@ type Gesture struct {
 }
 type UI struct {
 	Page          Page
+	Avatar        *avatar.Pack
 	Expression    int
 	SpeechStarted time.Time
 	Settings      Settings
@@ -55,7 +56,16 @@ var (
 )
 
 func newUI(now time.Time) UI {
-	return UI{Settings: Settings{SleepMinutes: 5, HomePage: "bitcoin"}, LastActivity: now}
+	u := UI{Settings: Settings{SleepMinutes: 5, HomePage: "bitcoin"}, LastActivity: now}
+	u.useAvatar(avatar.Default())
+	return u
+}
+
+// useAvatar selects the pack drawn on the face page, opening on its default
+// expression.
+func (u *UI) useAvatar(pack *avatar.Pack) {
+	u.Avatar = pack
+	u.Expression = pack.DefaultExpression()
 }
 func (u *UI) gesture(g Gesture, now time.Time) map[string]any {
 	if g.Cancel {
@@ -92,11 +102,12 @@ func (u *UI) gesture(g Gesture, now time.Time) map[string]any {
 		return nil
 	}
 	if u.Page == pageFace {
+		mouthTop := u.Avatar.MouthTop()
 		switch {
-		case g.Y0 >= 165 && g.Y1 >= 165:
+		case g.Y0 >= mouthTop && g.Y1 >= mouthTop:
 			u.SpeechStarted = now
-		case g.Y0 < 165 && g.Y1 < 165:
-			u.Expression = face.NextExpression(u.Expression)
+		case g.Y0 < mouthTop && g.Y1 < mouthTop:
+			u.Expression = u.Avatar.NextExpression(u.Expression)
 		}
 		return nil
 	}
@@ -177,7 +188,7 @@ func settingsRequest(client *http.Client, config Config, patch map[string]any) (
 }
 func RenderPage(p Payload, u UI, dst *image.RGBA) *image.RGBA {
 	if u.Page == pageFace {
-		return face.Render(dst, u.Expression, face.Rest)
+		return u.Avatar.Render(dst, u.Expression, avatar.Rest)
 	}
 	if u.Page == pageBitcoin {
 		dst = Render(p, dst)

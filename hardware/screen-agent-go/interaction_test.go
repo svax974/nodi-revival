@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -8,6 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"nodi/screen-agent-go/avatar"
 )
 
 func TestGesturesAndWake(t *testing.T) {
@@ -143,5 +146,23 @@ func TestFacePageGestures(t *testing.T) {
 	u.gesture(Gesture{X0: 260, Y0: 190, X1: 40, Y1: 190}, now)
 	if u.Page != pageSettings {
 		t.Fatal("swiping the mouth should navigate back to settings")
+	}
+}
+
+func TestFacePageFollowsTheSelectedAvatar(t *testing.T) {
+	now := time.Now()
+	u := newUI(now)
+	if u.Avatar.ID() != avatar.DefaultID || u.Expression != u.Avatar.DefaultExpression() {
+		t.Fatal("a new UI opens on the default avatar and its default expression")
+	}
+	u.Expression = 3
+	u.useAvatar(avatar.Default())
+	if u.Expression != u.Avatar.DefaultExpression() {
+		t.Fatal("selecting an avatar must reopen on its default expression")
+	}
+	u.Page = pageFace
+	frame := RenderPage(Payload{}, u, nil)
+	if want := u.Avatar.Render(nil, u.Expression, avatar.Rest); !bytes.Equal(frame.Pix, want.Pix) {
+		t.Fatal("the face page must draw the selected avatar")
 	}
 }

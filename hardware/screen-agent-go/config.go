@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+
+	"nodi/screen-agent-go/avatar"
 )
 
 // Config mirrors hardware/screen-agent/config.example.json so both agents can
@@ -23,6 +25,8 @@ type Config struct {
 	BacklightPin      int    `json:"backlightPin"`
 	ResetPin          int    `json:"resetPin"`
 	PollSeconds       int    `json:"pollSeconds"`
+	Avatar            string `json:"avatar"`
+	AvatarDir         string `json:"avatarDir"`
 }
 
 func defaultConfig() Config {
@@ -39,6 +43,7 @@ func defaultConfig() Config {
 		BacklightPin:      6,
 		ResetPin:          24,
 		PollSeconds:       15,
+		Avatar:            avatar.DefaultID,
 	}
 }
 

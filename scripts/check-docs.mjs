@@ -8,6 +8,7 @@ const required = [
   'docs/ARCHITECTURE.md', 'docs/UX.md', 'docs/SDK.md',
   'docs/GOVERNANCE.md', 'docs/SECURITY.md', 'docs/HARDWARE_SCREEN.md',
   'docs/HARDWARE_NODI_V1.md', 'docs/RUNBOOK.md', 'docs/FACE_SCREEN.md',
+  'docs/AVATAR_STANDARD.md',
 ]
 const errors = []
 

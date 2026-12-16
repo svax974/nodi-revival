@@ -1,0 +1,14 @@
+{
+  "generatedBy": "tools/sync_avatar_standard.py (AICompanion)",
+  "files": {
+    "docs/AVATAR_STANDARD.md": "7e36c0cca0c98a4b163420428b233ca99893f5020ffc48f74355fa3e62aabbc4",
+    "hardware/screen-agent-go/avatar/packs/pole_position/avatar.json": "2a384d78fbede002aa8de84acbad781a6591aba25d7b3e71d7464df22cf0d50f",
+    "hardware/screen-agent-go/avatar/packs/pole_position/parts/brows.json": "f33c037eec0de6ba0e6a39be39656afa160c25cc60c9bbfbf988819fdbbbcb6c",
+    "hardware/screen-agent-go/avatar/packs/pole_position/parts/eyes.json": "6c3c62217a9380d5e499685e0d54be954d708cea27f6c12352b2480d8d3dce5f",
+    "hardware/screen-agent-go/avatar/packs/pole_position/parts/mouth.json": "4b4a3c790dfa096d9a10101572bdf03eb30372aa188805dbac60d6e092949c2d",
+    "hardware/screen-agent-go/avatar/packs/pole_position/parts/nose.json": "3a0bc21dfa89d103920b0806b87f686ada27e078babff1508e3bb841318a991f",
+    "hardware/screen-agent-go/avatar/packs/pole_position/preview.png": "adf76b754899a4e32ca3a283010695a2dde48922d1c7ac2eff5c1c5f5f056a5d",
+    "hardware/screen-agent-go/avatar/standard/avatar-pack.schema.json": "c1fd4ec8b93a75f9a273d9e21540ce0ca7281f7e86f1cad4a4dcbf17fc734173",
+    "hardware/screen-agent-go/avatar/standard/conformance.json": "d9a24543d8a750b332c8f3ec370f52db1ed6a270beb8f5ec96d8f127c1b650f8"
+  }
+}

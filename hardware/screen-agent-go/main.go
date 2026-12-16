@@ -15,7 +15,7 @@ import (
 	"syscall"
 	"time"
 
-	"nodi/screen-agent-go/face"
+	"nodi/screen-agent-go/avatar"
 )
 
 func fetch(client *http.Client, apiURL, fixture string) (Payload, error) {
@@ -69,18 +69,19 @@ func main() {
 	fixture := flag.String("fixture", "", "read a JSON payload instead of the API")
 	output := flag.String("output", "", "write a PNG instead of using the panel")
 	once := flag.Bool("once", false, "render one frame and exit")
-	faceID := flag.String("face", "", "face expression for a single-frame render")
-	mouthID := flag.String("mouth", string(face.Rest), "mouth pose for a face render")
+	faceID := flag.String("face", "", "avatar expression id for a single-frame render")
+	mouthID := flag.String("mouth", string(avatar.Rest), "avatar viseme (rest, closed, wide, round, open) for a face render")
+	avatarID := flag.String("avatar", "", "avatar pack id (default: config \"avatar\")")
+	avatarDir := flag.String("avatar-dir", "", "directory of extra avatar packs (default: config \"avatarDir\")")
 	emulate := flag.String("emulate", "", "serve a virtual LCD on this IPv4 loopback address")
 	flag.Parse()
 
-	expression, validExpression := face.ExpressionIndex(*faceID)
-	mouth := face.Mouth(*mouthID)
-	if *faceID != "" && (!validExpression || !face.ValidMouth(mouth) || (*output == "" && !*once)) {
-		log.Fatal("use -face with a valid expression and mouth pose, and -output or -once")
-	}
-	if *faceID == "" && mouth != face.Rest {
+	mouth := avatar.Viseme(*mouthID)
+	if *faceID == "" && mouth != avatar.Rest {
 		log.Fatal("-mouth requires -face")
+	}
+	if *faceID != "" && *output == "" && !*once {
+		log.Fatal("use -face with a valid expression and mouth pose, and -output or -once")
 	}
 	if *emulate != "" && (*once || *output != "") {
 		log.Fatal("-emulate requires continuous display mode")
@@ -89,6 +90,17 @@ func main() {
 	config, err := LoadConfig(*configPath)
 	if err != nil {
 		log.Fatalf("config: %v", err)
+	}
+	if *avatarID != "" {
+		config.Avatar = *avatarID
+	}
+	if *avatarDir != "" {
+		config.AvatarDir = *avatarDir
+	}
+	pack := avatar.Select(config.Avatar, config.AvatarDir, log.Printf)
+	expression, validExpression := pack.ExpressionIndex(*faceID)
+	if *faceID != "" && (!validExpression || !pack.ValidViseme(mouth)) {
+		log.Fatal("use -face with a valid expression and mouth pose, and -output or -once")
 	}
 
 	gestures := make(chan Gesture, 16)
@@ -115,7 +127,7 @@ func main() {
 	if *output != "" || *once {
 		var img *image.RGBA
 		if *faceID != "" {
-			img = face.Render(nil, expression, mouth)
+			img = pack.Render(nil, expression, mouth)
 		} else {
 			payload, err := fetch(client, config.APIURL, *fixture)
 			if err != nil {
@@ -153,6 +165,7 @@ func main() {
 		go readTouch(config.TouchDevice, config.Rotation, gestures, touchReady, touchDone)
 	}
 	ui := newUI(time.Now())
+	ui.useAvatar(pack)
 	var payload Payload
 	var imageBuffer *image.RGBA
 	havePayload, pending, initialized := false, false, false
@@ -185,17 +198,17 @@ func main() {
 	}()
 	type faceFrame struct {
 		expression int
-		mouth      face.Mouth
+		mouth      avatar.Viseme
 	}
 	var lastFace faceFrame
 	faceVisible := false
 	draw := func() {
 		if touch && ui.Page == pageFace && !ui.Sleeping {
-			pose := face.Rest
+			pose := avatar.Rest
 			mouthTick = nil
 			if !ui.SpeechStarted.IsZero() {
 				var wait time.Duration
-				pose, wait = face.DemoMouth(time.Since(ui.SpeechStarted))
+				pose, wait = avatar.DemoViseme(time.Since(ui.SpeechStarted))
 				if wait > 0 {
 					if mouthTimer == nil {
 						mouthTimer = time.NewTimer(wait)
@@ -211,7 +224,7 @@ func main() {
 			if faceVisible && frame == lastFace {
 				return
 			}
-			imageBuffer = face.Render(imageBuffer, frame.expression, frame.mouth)
+			imageBuffer = pack.Render(imageBuffer, frame.expression, frame.mouth)
 			if err := display.Show(imageBuffer); err != nil {
 				log.Printf("display: %v", err)
 			} else {

@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "about": "Shared conformance vectors for Avatar Pack v1. Every renderer (Dart, Go) must reproduce them. Normative rules: docs-project/ui/AVATAR_STANDARD.md sections 'Resolving an expression' and 'Mouth from amplitude'.",
+  "amplitudeToViseme": [
+    { "amplitude": 0.0, "viseme": "rest" },
+    { "amplitude": 0.04, "viseme": "rest" },
+    { "amplitude": 0.041, "viseme": "closed" },
+    { "amplitude": 0.18, "viseme": "closed" },
+    { "amplitude": 0.181, "viseme": "wide" },
+    { "amplitude": 0.38, "viseme": "wide" },
+    { "amplitude": 0.381, "viseme": "round" },
+    { "amplitude": 0.62, "viseme": "round" },
+    { "amplitude": 0.621, "viseme": "open" },
+    { "amplitude": 1.0, "viseme": "open" },
+    { "amplitude": 7.0, "viseme": "open" },
+    { "amplitude": -1.0, "viseme": "rest" }
+  ],
+  "expressionResolution": {
+    "pole_position": [
+      { "state": "idle", "mood": "neutral", "expression": "neutral" },
+      { "state": "listening", "mood": "neutral", "expression": "neutral" },
+      { "state": "thinking", "mood": "neutral", "expression": "serene" },
+      { "state": "speaking", "mood": "neutral", "expression": "neutral" },
+      { "state": "error", "mood": "neutral", "expression": "reference" },
+      { "state": "idle", "mood": "happy", "expression": "happy" },
+      { "state": "thinking", "mood": "happy", "expression": "happy" },
+      { "state": "speaking", "mood": "angry", "expression": "angry" },
+      { "state": "speaking", "mood": "sad", "expression": "reference" },
+      { "state": "idle", "mood": "focused", "expression": "annoyed" },
+      { "state": "error", "mood": "happy", "expression": "reference" },
+      { "state": "idle", "mood": "serene", "expression": "serene" }
+    ]
+  }
+}

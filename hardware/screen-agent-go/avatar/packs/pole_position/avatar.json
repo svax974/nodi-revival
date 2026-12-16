@@ -1,0 +1,102 @@
+{
+  "$schema": "../avatar-pack.schema.json",
+  "schemaVersion": 1,
+  "id": "pole_position",
+  "name": "Pole Position",
+  "description": "Geometric dashboard face on a blue field: wide bar eyes, chevron nose, bevelled light strokes. Same art as the NOD-I LCD face.",
+  "license": "Original polygon artwork drawn after a reference image; project licence (see docs-project/ui/AVATAR_STANDARD.md, section Licensing).",
+  "kind": "vector",
+  "preview": "preview.png",
+  "theme": {
+    "brightness": "dark",
+    "background": "#0B1A31",
+    "surface": "#14294A",
+    "primary": "#FFD23F",
+    "secondary": "#FF6B5B",
+    "onBackground": "#F0FAED",
+    "onSurface": "#B7C8E2"
+  },
+  "vector": {
+    "canvas": {
+      "width": 320,
+      "height": 240
+    },
+    "colors": {
+      "background": "#234571",
+      "foreground": "#F0FAED"
+    },
+    "render": {
+      "pixelGrid": 4
+    },
+    "defaultExpression": "reference",
+    "expressions": [
+      {
+        "id": "reference",
+        "mouthCurve": 8
+      },
+      {
+        "id": "neutral",
+        "mouthCurve": 0
+      },
+      {
+        "id": "happy",
+        "mouthCurve": -12
+      },
+      {
+        "id": "annoyed",
+        "mouthCurve": 5
+      },
+      {
+        "id": "angry",
+        "mouthCurve": 12
+      },
+      {
+        "id": "serene",
+        "mouthCurve": -6
+      }
+    ],
+    "parts": [
+      {
+        "id": "brows",
+        "file": "parts/brows.json",
+        "mirror": true
+      },
+      {
+        "id": "eyes",
+        "file": "parts/eyes.json",
+        "mirror": true
+      },
+      {
+        "id": "nose",
+        "file": "parts/nose.json"
+      },
+      {
+        "id": "mouth",
+        "file": "parts/mouth.json",
+        "role": "mouth"
+      }
+    ],
+    "speech": {
+      "mouthTop": 165
+    }
+  },
+  "reactions": {
+    "states": {
+      "idle": "neutral",
+      "listening": "neutral",
+      "thinking": "serene",
+      "speaking": "neutral",
+      "error": "reference"
+    },
+    "moods": {
+      "serene": "serene",
+      "focused": "annoyed",
+      "happy": "happy",
+      "annoyed": "annoyed",
+      "sad": "reference",
+      "angry": "angry",
+      "unhappy": "reference"
+    }
+  },
+  "sounds": {}
+}

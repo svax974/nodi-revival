@@ -1,0 +1,189 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aicompanion.local/avatar-pack.schema.json",
+  "title": "Avatar Pack v1 manifest (avatar.json)",
+  "description": "Normative prose: docs-project/ui/AVATAR_STANDARD.md. This schema checks shape only; cross-references (expression ids, part files, polygon bounds) are checked by the loaders and their tests.",
+  "type": "object",
+  "required": ["schemaVersion", "id", "name", "license", "kind", "theme"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "const": 1 },
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,31}$" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "description": { "type": "string", "maxLength": 300 },
+    "license": { "type": "string", "minLength": 1 },
+    "kind": { "enum": ["vector", "procedural"] },
+    "preview": { "$ref": "#/$defs/relPath" },
+    "theme": { "$ref": "#/$defs/theme" },
+    "procedural": {
+      "type": "object",
+      "required": ["painter"],
+      "additionalProperties": false,
+      "properties": {
+        "painter": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,31}$" }
+      }
+    },
+    "vector": { "$ref": "#/$defs/vector" },
+    "reactions": { "$ref": "#/$defs/reactions" },
+    "sounds": { "$ref": "#/$defs/sounds" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "kind": { "const": "vector" } } },
+      "then": { "required": ["vector"], "not": { "required": ["procedural"] } }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "procedural" } } },
+      "then": { "required": ["procedural"], "not": { "anyOf": [{ "required": ["vector"] }, { "required": ["reactions"] }] } }
+    }
+  ],
+  "$defs": {
+    "color": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+    "relPath": {
+      "type": "string",
+      "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9_./-]+$"
+    },
+    "polygon": {
+      "type": "array",
+      "minItems": 3,
+      "items": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 2,
+        "items": { "type": "integer" }
+      }
+    },
+    "theme": {
+      "type": "object",
+      "required": ["brightness", "background", "surface", "primary", "secondary", "onBackground", "onSurface"],
+      "additionalProperties": false,
+      "properties": {
+        "brightness": { "enum": ["dark"] },
+        "background": { "$ref": "#/$defs/color" },
+        "surface": { "$ref": "#/$defs/color" },
+        "primary": { "$ref": "#/$defs/color" },
+        "secondary": { "$ref": "#/$defs/color" },
+        "onPrimary": { "$ref": "#/$defs/color" },
+        "onSecondary": { "$ref": "#/$defs/color" },
+        "onBackground": { "$ref": "#/$defs/color" },
+        "onSurface": { "$ref": "#/$defs/color" }
+      }
+    },
+    "vector": {
+      "type": "object",
+      "required": ["canvas", "colors", "defaultExpression", "expressions", "parts"],
+      "additionalProperties": false,
+      "properties": {
+        "canvas": {
+          "type": "object",
+          "required": ["width", "height"],
+          "additionalProperties": false,
+          "properties": {
+            "width": { "type": "integer", "minimum": 16, "maximum": 4096 },
+            "height": { "type": "integer", "minimum": 16, "maximum": 4096 }
+          }
+        },
+        "colors": {
+          "type": "object",
+          "required": ["background", "foreground"],
+          "additionalProperties": false,
+          "properties": {
+            "background": { "$ref": "#/$defs/color" },
+            "foreground": { "$ref": "#/$defs/color" },
+            "accent": { "$ref": "#/$defs/color" }
+          }
+        },
+        "render": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "pixelGrid": { "type": "integer", "minimum": 1, "maximum": 32 }
+          }
+        },
+        "defaultExpression": { "$ref": "#/$defs/id" },
+        "expressions": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "required": ["id"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "$ref": "#/$defs/id" },
+              "mouthCurve": { "type": "integer", "minimum": -64, "maximum": 64 }
+            }
+          }
+        },
+        "parts": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "required": ["id", "file"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "$ref": "#/$defs/id" },
+              "file": { "$ref": "#/$defs/relPath" },
+              "mirror": { "type": "boolean" },
+              "role": { "enum": ["mouth"] },
+              "color": { "enum": ["foreground", "accent"] }
+            }
+          }
+        },
+        "speech": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mouthTop": { "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    },
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+    "reactions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "states": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "idle": { "$ref": "#/$defs/id" },
+            "listening": { "$ref": "#/$defs/id" },
+            "thinking": { "$ref": "#/$defs/id" },
+            "speaking": { "$ref": "#/$defs/id" },
+            "error": { "$ref": "#/$defs/id" }
+          }
+        },
+        "moods": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "serene": { "$ref": "#/$defs/id" },
+            "focused": { "$ref": "#/$defs/id" },
+            "happy": { "$ref": "#/$defs/id" },
+            "annoyed": { "$ref": "#/$defs/id" },
+            "sad": { "$ref": "#/$defs/id" },
+            "angry": { "$ref": "#/$defs/id" },
+            "unhappy": { "$ref": "#/$defs/id" }
+          }
+        }
+      }
+    },
+    "sounds": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "wake": { "$ref": "#/$defs/relPath" },
+        "ack": { "$ref": "#/$defs/relPath" },
+        "thinking": { "$ref": "#/$defs/relPath" },
+        "speakStart": { "$ref": "#/$defs/relPath" },
+        "speakEnd": { "$ref": "#/$defs/relPath" },
+        "error": { "$ref": "#/$defs/relPath" }
+      }
+    }
+  }
+}

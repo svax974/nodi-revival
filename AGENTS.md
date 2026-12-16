@@ -18,10 +18,14 @@ installers or public RPC exposure to the MVP.
 
 1. `docs/ARCHITECTURE.md` for component boundaries and data flow.
 2. `docs/UX.md` for flows, actions and UI states.
-3. `packages/sdk/schema/app-manifest.schema.json` for the app contract.
-4. `docs/GOVERNANCE.md` for store admission rules.
-5. `docs/SECURITY.md` for non-negotiable safety constraints.
-6. Code and tests for executable behavior.
+3. `docs/AVATAR_STANDARD.md` for the avatar pack format (a copy synchronised
+   from AICompanion by `tools/sync_avatar_standard.py`: never edit it here,
+   nor the generated `hardware/screen-agent-go/avatar/packs` and
+   `avatar/standard`).
+4. `packages/sdk/schema/app-manifest.schema.json` for the app contract.
+5. `docs/GOVERNANCE.md` for store admission rules.
+6. `docs/SECURITY.md` for non-negotiable safety constraints.
+7. Code and tests for executable behavior.
 
 When documentation and code disagree, treat the mismatch as a bug and update
 both in the same change.

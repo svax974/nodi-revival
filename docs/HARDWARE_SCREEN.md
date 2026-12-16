@@ -49,7 +49,9 @@ La rotation logicielle par défaut est `0`, valeur compatible avec la matrice
 rectangulaire 320×240 du pilote ; utilisez `180` si le boîtier est inversé.
 Les révisions matérielles peuvent différer. Vérifiez le câblage avant de lancer
 le service ; le script d’installation conserve toujours un fichier
-`/etc/nodi/screen.json` existant.
+`/etc/nodi/screen.json` existant. Les clés `avatar` et `avatarDir` choisissent
+l’avatar de la page [Visage](FACE_SCREEN.md#avatars-disponibles) ; l’agent
+Python les ignore.
 
 ## Installer l’agent Go sur le boîtier
 
@@ -79,14 +81,14 @@ Le service crée un utilisateur non connecté `nodi-screen`, installe
    qui doit exposer le bus, l’adresse, la réinitialisation et l’interruption.
    Le pilote `st1232` déclare le compatible `sitronix,st1633`.
    [Pilote Linux](https://github.com/torvalds/linux/blob/master/drivers/input/touchscreen/st1232.c)
-2. Testez les quatre coins avec `sudo evtest /dev/input/eventN` et vérifiez
-   les événements `ABS_X`, `ABS_Y` et `BTN_TOUCH`. Utilisez
    Sur le boîtier de référence avec le noyau `6.1.0-rpi7-rpi-v8`, le pilote doit
    être compilé en module pour ce noyau. L’overlay cible
    `/soc/i2c0mux/i2c@1`, utilise le front descendant du GPIO 26 et déclare
    `touchscreen-swapped-x-y` pour passer de 240 × 320 à 320 × 240.
    Le GPIO 20 est géré par `gpio-poweroff` sur ce boîtier. L’overlay du
    tactile omet la broche de réinitialisation.
+2. Testez les quatre coins avec `sudo evtest /dev/input/eventN` et vérifiez
+   les événements `ABS_X`, `ABS_Y` et `BTN_TOUCH`. Utilisez
    `udevadm info --attribute-walk --name=/dev/input/eventN` pour identifier
    le parent I²C et créez `/etc/udev/rules.d/99-nodi-touch.rules`. Exemple
    pour un parent `10-0055` vérifié :

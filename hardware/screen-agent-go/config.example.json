@@ -11,5 +11,7 @@
   "dcPin": 23,
   "backlightPin": 6,
   "resetPin": 24,
-  "pollSeconds": 15
+  "pollSeconds": 15,
+  "avatar": "pole_position",
+  "avatarDir": ""
 }
