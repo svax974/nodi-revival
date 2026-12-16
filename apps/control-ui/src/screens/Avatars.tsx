@@ -24,7 +24,7 @@ export function AvatarsView() {
         Dernière vérification : <strong>{checkedAt(data.catalogue.lastCheckAt)}</strong>
         {data.catalogue.error ? <> · <StatusBadge label="catalogue refusé" tone="danger" /></> : null}
       </p> : null}
-      {session === 'login' ? <SettingsLogin intro="Identifiez-vous (mot de passe des réglages) pour installer, mettre à jour, supprimer ou choisir un avatar." pending={pending !== null} onLogin={(password) => avatars.login(password)} /> : null}
+      {session === 'login' ? <SettingsLogin intro="Identifiez-vous (mot de passe des réglages) pour installer, mettre à jour, supprimer ou choisir un avatar." pending={pending !== null} onLogin={(password) => void avatars.login(password)} /> : null}
       {session === 'unavailable' ? <p className="settings-note" role="status">{canUseSettings
         ? 'Les réglages protégés ne sont pas configurés sur ce boîtier : la liste est consultable, mais aucune modification n’est possible.'
         : 'Ouvrez le cockpit à son adresse HTTPS pour modifier les avatars. La liste reste consultable.'}</p> : null}

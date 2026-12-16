@@ -4,7 +4,7 @@ import { canUseSettings } from '../lib/settingsAccess'
 import type { AvatarsPayload } from '../types'
 
 export type AvatarSession = 'loading' | 'login' | 'ready' | 'unavailable'
-export type AvatarAction = { kind: 'check' } | { kind: 'install' | 'remove' | 'use'; id: string }
+export type AvatarAction = { kind: 'check' | 'login' } | { kind: 'install' | 'remove' | 'use'; id: string }
 
 function describe(error: unknown): string {
   return error instanceof Error ? error.message : 'Une erreur est survenue.'
@@ -49,7 +49,7 @@ export function useAvatars() {
   return {
     data, loadError, session, pending, message,
     reload: load,
-    login: (password: string) => void run({ kind: 'check' }, async () => { await api.login(password); await probe() }).then(() => undefined),
+    login: (password: string) => run({ kind: 'login' }, async () => { await api.login(password); await probe() }),
     check: () => run({ kind: 'check' }, async () => setData(await avatarsApi.check())),
     install: (id: string) => run({ kind: 'install', id }, async () => setData(await avatarsApi.install(id))),
     remove: (id: string) => run({ kind: 'remove', id }, async () => setData(await avatarsApi.remove(id))),

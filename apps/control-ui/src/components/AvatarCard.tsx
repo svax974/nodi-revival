@@ -36,7 +36,7 @@ export function AvatarCard({ pack, canChange, pending, onInstall, onRemove, onUs
   const [previewFailed, setPreviewFailed] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState(false)
   const busy = pending !== null
-  const working = pending !== null && pending.kind !== 'check' && pending.id === pack.id
+  const working = pending !== null && 'id' in pending && pending.id === pack.id
   const disabled = busy || !canChange
   return <article className={`avatar-card${pack.active ? ' is-active' : ''}`} aria-labelledby={`avatar-${pack.id}`} aria-busy={working}>
     <div className="avatar-card__preview">
