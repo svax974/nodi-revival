@@ -81,6 +81,12 @@ Le service crée un utilisateur non connecté `nodi-screen`, installe
    [Pilote Linux](https://github.com/torvalds/linux/blob/master/drivers/input/touchscreen/st1232.c)
 2. Testez les quatre coins avec `sudo evtest /dev/input/eventN` et vérifiez
    les événements `ABS_X`, `ABS_Y` et `BTN_TOUCH`. Utilisez
+   Sur le boîtier de référence avec le noyau `6.1.0-rpi7-rpi-v8`, le pilote doit
+   être compilé en module pour ce noyau. L’overlay cible
+   `/soc/i2c0mux/i2c@1`, utilise le front descendant du GPIO 26 et déclare
+   `touchscreen-swapped-x-y` pour passer de 240 × 320 à 320 × 240.
+   Le GPIO 20 est géré par `gpio-poweroff` sur ce boîtier. L’overlay du
+   tactile omet la broche de réinitialisation.
    `udevadm info --attribute-walk --name=/dev/input/eventN` pour identifier
    le parent I²C et créez `/etc/udev/rules.d/99-nodi-touch.rules`. Exemple
    pour un parent `10-0055` vérifié :
@@ -96,8 +102,8 @@ Le service crée un utilisateur non connecté `nodi-screen`, installe
    et relancez `sudo systemctl restart nodi-screen`. Vérifiez les directions
    des balayages et l’emplacement des zones tactiles sur le boîtier.
 
-Glissez horizontalement pour passer entre Bitcoin, Mineur, Réglages et
-[Visage](FACE_SCREEN.md).
+Glissez vers la droite pour avancer de Bitcoin à Mineur, Réglages et
+[Visage](FACE_SCREEN.md). Glissez vers la gauche pour revenir.
 L’écran coupe son rétroéclairage après cinq minutes sans interaction par défaut.
 Le premier appui le rallume sur la même page. La veille est configurable de
 1 à 60 minutes ou sur « Jamais ». L’agent garde un affichage classique quand

@@ -177,6 +177,11 @@ Sur certains noyaux NOD-I historiques, Docker peut signaler que la limite
 mémoire du conteneur n’est pas supportée par les cgroups. Le mineur conserve sa
 limite à un thread et son arrêt thermique, mais la limite `256m` n’est alors pas
 appliquée par le noyau. Ne masquez pas cet avertissement dans un diagnostic.
+Sur le noyau Raspberry Pi `6.1.0-rpi7-rpi-v8` du boîtier de référence,
+`cgroup_enable=memory` ajouté à la ligne unique de
+`/boot/firmware/cmdline.txt` active le contrôleur après redémarrage.
+Vérifiez `memory` dans `/sys/fs/cgroup/cgroup.controllers`, recréez les
+conteneurs et contrôlez les plafonds avec `docker stats --no-stream`.
 
 ## Réglages protégés
 

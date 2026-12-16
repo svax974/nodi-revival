@@ -14,11 +14,11 @@ func TestGesturesAndWake(t *testing.T) {
 	now := time.Now()
 	u := newUI(now)
 	u.Ready = true
-	u.gesture(Gesture{X0: 250, Y0: 120, X1: 40, Y1: 120}, now)
+	u.gesture(Gesture{X0: 40, Y0: 120, X1: 250, Y1: 120}, now)
 	if u.Page != 1 {
 		t.Fatal("swipe did not advance")
 	}
-	u.gesture(Gesture{X0: 250, Y0: 120, X1: 40, Y1: 120}, now)
+	u.gesture(Gesture{X0: 40, Y0: 120, X1: 250, Y1: 120}, now)
 	if u.Page != 2 {
 		t.Fatal("settings page missing")
 	}
@@ -28,13 +28,13 @@ func TestGesturesAndWake(t *testing.T) {
 	if p := u.gesture(Gesture{X0: 220, Y0: 75, X1: 220, Y1: 75}, now); p != nil {
 		t.Fatal("tapping the displayed value must not change it")
 	}
-	if p := u.gesture(Gesture{X0: 270, Y0: 75, X1: 170, Y1: 75}, now); p != nil {
+	if p := u.gesture(Gesture{X0: 170, Y0: 75, X1: 270, Y1: 75}, now); p != nil {
 		t.Fatal("a swipe must not change the setting")
 	}
 	if u.Page != pageFace {
-		t.Fatal("a left swipe from settings must open the face")
+		t.Fatal("a right swipe from settings must open the face")
 	}
-	u.gesture(Gesture{X0: 40, Y0: 75, X1: 250, Y1: 75}, now)
+	u.gesture(Gesture{X0: 250, Y0: 75, X1: 40, Y1: 75}, now)
 	if p := u.gesture(Gesture{X0: 280, Y0: 175, X1: 280, Y1: 175}, now); p != nil {
 		t.Fatal("unavailable miner changed")
 	}
@@ -121,7 +121,7 @@ func TestFacePageGestures(t *testing.T) {
 	now := time.Now()
 	u := newUI(now)
 	u.Page = pageSettings
-	u.gesture(Gesture{X0: 260, Y0: 130, X1: 40, Y1: 130}, now)
+	u.gesture(Gesture{X0: 40, Y0: 130, X1: 260, Y1: 130}, now)
 	if u.Page != pageFace {
 		t.Fatal("face page missing after settings")
 	}
@@ -140,7 +140,7 @@ func TestFacePageGestures(t *testing.T) {
 	if u.SpeechStarted != now || u.Expression != 1 {
 		t.Fatal("mouth tap should start speech using the selected expression")
 	}
-	u.gesture(Gesture{X0: 40, Y0: 190, X1: 260, Y1: 190}, now)
+	u.gesture(Gesture{X0: 260, Y0: 190, X1: 40, Y1: 190}, now)
 	if u.Page != pageSettings {
 		t.Fatal("swiping the mouth should navigate back to settings")
 	}

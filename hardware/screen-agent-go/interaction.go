@@ -80,10 +80,10 @@ func (u *UI) gesture(g Gesture, now time.Time) map[string]any {
 	}
 	dx, dy := g.X1-g.X0, g.Y1-g.Y0
 	if abs(dx) >= 50 && abs(dx) > abs(dy) {
-		if dx < 0 && u.Page < pageFace {
+		if dx > 0 && u.Page < pageFace {
 			u.Page++
 		}
-		if dx > 0 && u.Page > pageBitcoin {
+		if dx < 0 && u.Page > pageBitcoin {
 			u.Page--
 		}
 		return nil
