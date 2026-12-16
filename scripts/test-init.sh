@@ -180,6 +180,12 @@ check "daemon.json: data-root removed for the default root" t_daemon_drops_root
 check "daemon.json: created when absent, logs bounded" t_daemon_no_file
 check "daemon.json: existing log-opts kept, missing max-file added" t_daemon_json_opts
 check "screen.json: apiUrl updated, pins kept" t_screen_keeps_pins
+t_avatar_dir() {
+  DRY_RUN=1
+  out=$(setup_avatar_dir)
+  [ "$out" = "[dry-run] install -d -m 0755 -o 1000 -g 1000 /var/lib/nodi/avatars" ]
+}
+check "avatars directory: 0755, owned by the API container user, readable by the screen agent" t_avatar_dir
 
 # ── State and previous mode ─────────────────────────────────────────────────
 t_state_roundtrip() {

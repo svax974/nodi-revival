@@ -493,6 +493,14 @@ restore_volume() {
     alpine:3.23.3 tar -xzf "/backup/$(basename "$archive")" -C /target
 }
 
+# Packs installed from the avatar catalogue: written by the API container (user `node`,
+# UID 1000), read by the screen agent (user nodi-screen) through the world-readable mode.
+# Created here because Docker would create a missing bind source owned by root.
+AVATAR_DIR=/var/lib/nodi/avatars
+setup_avatar_dir() {
+  run install -d -m 0755 -o 1000 -g 1000 "$AVATAR_DIR"
+}
+
 setup_docker_root() {
   systemctl is-active --quiet docker || run systemctl start docker
   current=$(docker_root_now || true)
@@ -801,6 +809,7 @@ main() {
   resolve_ssd
   setup_ssd_mount
   setup_datadir
+  setup_avatar_dir
   setup_docker_root
   check_swap
   setup_host_tuning

@@ -49,8 +49,9 @@ La rotation logicielle par défaut est `0`, valeur compatible avec la matrice
 rectangulaire 320×240 du pilote ; utilisez `180` si le boîtier est inversé.
 Les révisions matérielles peuvent différer. Vérifiez le câblage avant de lancer
 le service ; le script d’installation conserve toujours un fichier
-`/etc/nodi/screen.json` existant. Les clés `avatar` et `avatarDir` choisissent
-l’avatar de la page [Visage](FACE_SCREEN.md#avatars-disponibles) ; la clé
+`/etc/nodi/screen.json` existant. Les clés `avatar` et `avatarDir` règlent
+l’avatar de la page [Visage](FACE_SCREEN.md#avatars-disponibles) (le cockpit le
+choisit ensuite) ; la clé
 `avatarLink` ([activation](#activer-le-lien-avatar)) est `null` par défaut. L’agent
 Python ignore ces trois clés.
 

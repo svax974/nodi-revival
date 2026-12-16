@@ -77,4 +77,31 @@ export interface Settings {
   homePage: 'bitcoin' | 'miner'
   minerEnabled: boolean
   minerAvailable: boolean
+  avatar: string
+}
+
+export type AvatarStatus = 'bundled' | 'installed' | 'updateAvailable' | 'notInstalled' | 'unsupported'
+
+export interface AvatarPack {
+  id: string
+  name: string
+  description: string
+  kind: string
+  status: AvatarStatus
+  version: string
+  installedVersion: string | null
+  bundledVersion: string | null
+  catalogVersion: string | null
+  installable: boolean
+  removable: boolean
+  selectable: boolean
+  active: boolean
+  hasPreview: boolean
+  unsupportedReason?: 'procedural' | 'kind'
+}
+
+export interface AvatarsPayload {
+  active: string
+  packs: AvatarPack[]
+  catalogue: { lastCheckAt: string | null; sequence: number | null; error: { code: string; message: string } | null }
 }

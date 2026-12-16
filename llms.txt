@@ -12,6 +12,7 @@
 - [Store governance](docs/GOVERNANCE.md)
 - [Security model](docs/SECURITY.md)
 - [Hardware screen](docs/HARDWARE_SCREEN.md)
+- [Avatar catalogue](docs/AVATAR_CATALOG.md)
 - [NOD-I v1 hardware and recovery](docs/HARDWARE_NODI_V1.md)
 - [Operations runbook](docs/RUNBOOK.md)
 - [Agent working agreement](AGENTS.md)

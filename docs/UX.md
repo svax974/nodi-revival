@@ -101,6 +101,28 @@ binding.
 | SDK | manifest steps and validation command | copy example |
 | Hardware display | Bitcoin, miner, settings and [face](FACE_SCREEN.md) pages | swipe, wake, adjust sleep, choose home page, toggle the configured miner, change expression and preview speech |
 | Settings | protected web page and LCD controls | adjust sleep, choose home page, toggle the configured miner |
+| Avatars | bundled and installed avatar packs, the signed [catalogue](AVATAR_CATALOG.md) with a preview, version and status per pack | choose the avatar the LCD shows; install, update or remove one |
+
+## Avatar flow
+
+1. The list is readable without signing in: bundled packs, installed packs and,
+   once a check has succeeded, the catalogue's packs, each with a preview,
+   version and one status (`fourni`, `installé`, `mise à jour`, `disponible`,
+   `non supporté`).
+2. Changing anything needs the settings session. The screen asks for the same
+   password as the Settings screen, inline, and keeps the list visible; without
+   HTTPS or without a configured password it says so and stays read-only.
+3. « Vérifier les mises à jour » is the only thing that contacts the catalogue.
+   It never runs by itself, and neither does an install: each is an explicit
+   click. The last successful check time is always shown.
+4. A refused catalogue (signature, older sequence, unknown key, newer format)
+   shows the reason, lists nothing from that catalogue and leaves installed packs
+   alone. An unreachable catalogue keeps the last verified list and says offline.
+5. « Utiliser » sets the avatar the LCD shows; the LCD follows within one
+   settings poll (15 s by default), without a restart. Removing the pack in use
+   returns the LCD to `pole_position`. A pack the LCD cannot draw (procedural)
+   is listed as « non supporté » with the reason, never installable.
+6. Remove asks for a second click. Bundled packs cannot be removed.
 
 ## Freshness and polling
 

@@ -117,6 +117,7 @@ async function main() {
       apiUrl: `${api}/api/screen`,
       settingsUrl: `${api}/api/settings`,
       settingsTokenPath: tokenPath,
+      avatarDir: join(data, 'avatars'),
       pollSeconds: 5,
     }))
 

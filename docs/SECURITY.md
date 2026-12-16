@@ -36,6 +36,10 @@ Le MVP ne gère ni seed ni clé privée et lance Bitcoin Core avec
   trois énumérations (état, humeur, pose de bouche), jamais de contenu. Il ne
   doit jamais être redirigé vers Internet ; le secret et les signatures ne sont
   jamais journalisés ;
+- le réseau Docker `nodi-private` n’est pas `internal` : le conteneur API peut
+  joindre Internet. Il ne le fait que pour le [catalogue d’avatars](#catalogue-davatars),
+  sur action manuelle, jamais pour Bitcoin ni le mineur (qui n’ont aucune
+  nouvelle exposition) ;
 - chaque service a une limite mémoire, un plafond de processus
   (`pids_limit`) et des journaux plafonnés (10 Mo × 3) pour qu’un journal
   bavard ne remplisse pas l’eMMC ni ne provoque un OOM global ;
@@ -52,6 +56,73 @@ Le lanceur `./start_ui.sh` utilise HTTP sur `127.0.0.1` avec des données et
 des identifiants de démonstration. Les trois services de démo écoutent sur
 la boucle locale. Le serveur conserve la vérification d’origine et utilise
 un état séparé dans `data/demo/`.
+
+## Catalogue d’avatars
+
+Le cockpit liste, installe et met à jour des packs d’avatar
+([format](AVATAR_STANDARD.md), [règles du catalogue](AVATAR_CATALOG.md)). Un pack
+signé est **de la donnée, pas un installateur** : un manifeste JSON validé par
+schéma, des polygones et, éventuellement, des sons WAV. Rien n’y est exécuté, ni
+par l’API, ni par l’agent d’écran, et rien ne passe par Compose ou Docker. Cela
+reste donc dans la règle « pas d’installateur distant non audité » de
+[AGENTS.md](../AGENTS.md) ; le catalogue de l’App Store communautaire, lui,
+n’est pas concerné.
+
+- **Sortie réseau.** Une seule requête sortante, `GET` sans cookie ni donnée du
+  boîtier, déclenchée par un clic « Vérifier les mises à jour » ou « Installer »
+  (jamais automatique). HTTPS obligatoire ; `http://` n’est accepté que sur
+  `127.0.0.1`, `localhost` ou `[::1]` avec `NODI_AVATAR_ALLOW_INSECURE_URL=1`
+  (démos et tests). Au plus 5 redirections, toutes en HTTPS, délai total de 10 s.
+  Tailles plafonnées **pendant la lecture** : index 256 Ko, archive 2 Mio, aperçu
+  256 Ko. Une redirection peut viser n’importe quel hôte HTTPS ; son contenu n’est
+  jamais renvoyé tel quel (index vérifié par signature, archive par empreinte,
+  aperçu par signature PNG).
+- **Signature.** L’index est vérifié en Ed25519 (`node:crypto`) sur les octets
+  exacts reçus, avec la clé que nomme son `keyId` dans
+  `hardware/screen-agent-go/avatar/standard/trusted-keys.json` (copie estampillée,
+  une liste : une clé peut tourner avec une mise à jour du logiciel).
+  `schemaVersion` inconnu, clé inconnue, signature fausse ou `sequence` inférieure
+  à la plus haute déjà vue (conservée dans `.catalog-state.json`) : le catalogue
+  entier est refusé, rien n’en est listé, la raison est affichée.
+  `NODI_AVATAR_TRUSTED_KEYS` remplace le fichier de clés pour les démos ; il est
+  journalisé et appartient à l’opérateur, qui possède déjà l’environnement.
+- **Archive.** Taille et SHA-256 sont comparés à l’index avant toute ouverture.
+  Le lecteur ZIP est écrit sur `node:zlib` (`services/api/src/avatar-zip.ts`)
+  plutôt que d’ajouter une dépendance : l’image de l’API n’en a qu’une et les
+  bibliothèques ZIP généralistes ont un long historique de failles zip-slip et de
+  bombes. Il ne lit que le répertoire central, n’accepte que *stored* et *deflate*
+  et applique les règles du [catalogue §5](AVATAR_CATALOG.md#5-install-rules-for-an-archive) :
+  fichiers réguliers seulement, noms `[A-Za-z0-9_][A-Za-z0-9_./-]*` sans `..`,
+  doublons (insensibles à la casse) et répertoires refusés, 64 entrées et 4 Mio
+  au plus, tailles **déclarées et réelles** vérifiées (la décompression s’arrête
+  à la taille annoncée), CRC-32 contrôlé, entrées qui se chevauchent refusées.
+  Chaque chemin résolu est revérifié avant écriture (zip-slip).
+- **Manifeste.** Validé contre `avatar-pack.schema.json` (copie estampillée, lue
+  par un petit validateur de schéma plutôt qu’une copie des règles à la main),
+  plus les limites du standard et l’égalité `id`/`version` avec l’index. Les
+  références croisées que le schéma n’exprime pas (expressions, bornes des
+  polygones) sont vérifiées par l’agent d’écran, qui garde l’ancien visage s’il
+  refuse un pack. Une version inférieure ou égale à celle déjà disponible est
+  refusée.
+- **Dossier partagé.** `/var/lib/nodi/avatars` est un montage lié de l’hôte, créé
+  par `scripts/init.sh` en `0755`, propriétaire UID 1000 (l’utilisateur `node` du
+  conteneur API). Les packs sont en `0755`/`0644` quel que soit l’umask : l’agent
+  d’écran (utilisateur `nodi-screen`, `ProtectSystem=strict`) les **lit** sans
+  aucun droit d’écriture, donc compromettre l’agent ne permet pas de modifier un
+  pack. L’installation extrait dans un dossier temporaire du même dossier puis
+  renomme ; l’ancienne version reste en place jusqu’à ce que la nouvelle y soit.
+  Les fichiers d’état sont en `0600`.
+- **Modifications.** `POST /api/settings/avatars/check`, `…/install` et
+  `DELETE /api/settings/avatars/<id>` exigent la session des réglages (mot de
+  passe, cookie, origine HTTPS), comme tout changement de réglage. Le cookie est
+  limité à `/api/settings`, et l’écouteur local du LCD (exactement
+  `/api/settings`) ne peut pas les atteindre. Le choix de l’avatar passe par
+  `PATCH /api/settings` et n’accepte qu’un identifiant installé ou fourni. La
+  liste et les aperçus sont lisibles comme le reste du cockpit.
+- **Journaux.** Identifiants, versions et motifs de refus uniquement.
+- **Limite connue.** Il n’y a pas de liste de révocation : un pack défectueux se
+  corrige par une version supérieure, une clé compromise par une nouvelle clé
+  dans une mise à jour du logiciel.
 
 ## Chaîne de dépendances
 
@@ -79,6 +150,9 @@ publier une SBOM et faire vérifier les builds par CI.
 | corruption store | écriture atomique, échec fermé | sauvegarde opérateur requise |
 | épuisement disque | prune 100000 MiB, métriques disque, journaux plafonnés | pas encore d’alerte prédictive |
 | journal qui remplit l’eMMC | rotation Docker 10 Mo × 3, journald 200 Mo, `miner.log` plafonné | pas de supervision de l’espace restant |
+| catalogue d’avatars falsifié ou rejoué | signature Ed25519, `sequence` monotone, empreinte de l’archive | clé de signature compromise (nouvelle clé par mise à jour) |
+| archive d’avatar piégée (zip-slip, bombe, symlink) | lecteur ZIP strict, tailles réelles plafonnées, écriture dans un dossier temporaire | aucun connu |
+| pack valide mais invalide pour l’écran | l’agent garde l’ancien visage et journalise une fois | visage inchangé jusqu’à correction |
 | RPC lent pendant la validation | timeout 15 s puis dernier état connu marqué `stale` | un RPC bloqué reste invisible au-delà de 5 min |
 
 ## Signaler une faille

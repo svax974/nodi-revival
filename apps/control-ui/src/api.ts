@@ -1,5 +1,5 @@
 import type { AppManifest } from '@nodi/sdk'
-import type { CatalogApp, CatalogPayload, Settings, StatusPayload } from './types'
+import type { AvatarsPayload, CatalogApp, CatalogPayload, Settings, StatusPayload } from './types'
 
 export class ApiError extends Error {
   constructor(message: string, public readonly status: number) { super(message) }
@@ -17,7 +17,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   settings: () => request<Settings>('/api/settings'),
-  updateSettings: (settings: Partial<Pick<Settings, 'sleepMinutes' | 'homePage' | 'minerEnabled'>>) =>
+  updateSettings: (settings: Partial<Pick<Settings, 'sleepMinutes' | 'homePage' | 'minerEnabled' | 'avatar'>>) =>
     request<Settings>('/api/settings', { method: 'PATCH', body: JSON.stringify(settings) }),
   login: (password: string) => request<unknown>('/api/settings/login', { method: 'POST', body: JSON.stringify({ password }) }),
   logout: () => request<unknown>('/api/settings/logout', { method: 'POST' }),
@@ -35,6 +35,15 @@ export const api = {
     request<CatalogApp>('/api/proposals', {
       method: 'POST', body: JSON.stringify({ manifest, proposerId }),
     }),
+}
+
+/** Avatars: reading is open; every mutation goes through the settings session (cookie scoped to /api/settings). */
+export const avatarsApi = {
+  list: () => request<AvatarsPayload>('/api/avatars'),
+  check: () => request<AvatarsPayload>('/api/settings/avatars/check', { method: 'POST' }),
+  install: (id: string) => request<AvatarsPayload>('/api/settings/avatars/install', { method: 'POST', body: JSON.stringify({ id }) }),
+  remove: (id: string) => request<AvatarsPayload>(`/api/settings/avatars/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  previewUrl: (id: string, version: string) => `/api/avatars/${encodeURIComponent(id)}/preview?v=${encodeURIComponent(version)}`,
 }
 
 export type LoraSnapshot = {

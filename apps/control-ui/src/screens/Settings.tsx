@@ -1,16 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError } from '../api'
+import { SettingsLogin } from '../components/SettingsLogin'
+import { canUseSettings } from '../lib/settingsAccess'
 import type { Settings, StatusPayload } from '../types'
 
 type EditableSettings = Pick<Settings, 'sleepMinutes' | 'homePage' | 'minerEnabled'>
 
-const localDemo = import.meta.env.DEV && import.meta.env.VITE_NODI_EMULATOR === 'true' &&
-  window.location.hostname === '127.0.0.1'
-const canUseSettings = window.location.protocol === 'https:' || localDemo
-
 export function SettingsView({ status, onStatusRefresh }: { status: StatusPayload | null; onStatusRefresh: () => Promise<void> }) {
   const [settings, setSettings] = useState<Settings | null>(null)
-  const [password, setPassword] = useState('')
   const [auth, setAuth] = useState<'loading' | 'login' | 'ready' | 'unavailable'>('loading')
   const [message, setMessage] = useState('')
   const [pending, setPending] = useState(false)
@@ -70,24 +67,19 @@ export function SettingsView({ status, onStatusRefresh }: { status: StatusPayloa
     void run(async () => { const value = await api.updateSettings(patch); setSettings(value); setAuth('ready'); void onStatusRefresh() })
   }
 
-  function login(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    void run(async () => { await api.login(password); setPassword(''); const value = await api.settings(); setSettings(value); setAuth('ready') })
+  function login(password: string) {
+    void run(async () => { await api.login(password); const value = await api.settings(); setSettings(value); setAuth('ready') })
   }
 
   function logout() {
-    void run(async () => { await api.logout(); setSettings(null); setPassword(''); setAuth('login') })
+    void run(async () => { await api.logout(); setSettings(null); setAuth('login') })
   }
 
   return <main className="settings-layout">
     <section className="settings-panel panel" aria-labelledby="settings-title">
       <div className="panel__heading"><h1 id="settings-title">Réglages du boîtier</h1>{auth === 'ready' ? <button className="button" type="button" disabled={pending} onClick={logout}>DÉCONNEXION</button> : null}</div>
       {auth === 'loading' ? <p className="settings-note" role="status">Lecture des réglages…</p> : null}
-      {auth === 'login' ? <form className="settings-login" onSubmit={login}>
-        <p>Identifiez-vous pour modifier la configuration du boîtier.</p>
-        <label className="field"><span>MOT DE PASSE</span><input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>
-        <button className="button button--primary" type="submit" disabled={pending}>{pending ? 'CONNEXION…' : 'SE CONNECTER'}</button>
-      </form> : null}
+      {auth === 'login' ? <SettingsLogin intro="Identifiez-vous pour modifier la configuration du boîtier." pending={pending} onLogin={login} /> : null}
       {auth === 'unavailable' && canUseSettings ? <button className="button" type="button" disabled={pending} onClick={() => void refresh()}>RÉESSAYER</button> : null}
       {settings && auth === 'ready' ? <div className="settings-rows">
         <div className="settings-row"><div><h2>Mise en veille</h2><p>Délai avant extinction de l’écran. « Jamais » laisse l’écran allumé.</p></div><div className="stepper" aria-label="Délai de mise en veille"><button type="button" aria-label="Réduire le délai" disabled={pending || settings.sleepMinutes <= 0} onClick={() => save({ sleepMinutes: settings.sleepMinutes - 1 })}>−</button><output aria-live="polite">{settings.sleepMinutes === 0 ? 'JAMAIS' : `${settings.sleepMinutes} MIN`}</output><button type="button" aria-label="Augmenter le délai" disabled={pending || settings.sleepMinutes >= 60} onClick={() => save({ sleepMinutes: settings.sleepMinutes + 1 })}>+</button></div></div>

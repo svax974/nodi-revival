@@ -59,19 +59,32 @@ document ; côté agent :
 ## Avatars disponibles
 
 L’agent embarque les packs de `hardware/screen-agent-go/avatar/packs/` et lit
-en plus, au démarrage, un dossier de packs facultatif. Le pack se choisit par
-son identifiant :
+en plus le dossier `avatarDir` (par défaut `/var/lib/nodi/avatars`, rempli par
+l’[installation depuis le catalogue](AVATAR_CATALOG.md) du cockpit). Quand un
+même identifiant existe dans les deux, la **version la plus haute** gagne,
+l’embarqué en cas d’égalité ; une copie installée invalide d’un pack embarqué est
+ignorée.
+
+**Choisir l’avatar.** Dans le cockpit, écran *Avatars*
+(`/avatars`, [parcours](UX.md#avatar-flow)) : « Utiliser » enregistre le
+réglage `avatar`. L’agent relit les réglages à chaque interrogation
+(`pollSeconds`, 15 s par défaut) et, à chaque fois, l’empreinte du manifeste du
+pack choisi : un nouveau choix, une nouvelle version installée ou un pack
+supprimé s’appliquent **sans redémarrage**, expression ouverte à sa valeur par
+défaut. Le réglage prime sur la clé `avatar` de la configuration, qui ne sert
+que d’avatar initial tant que le cockpit n’a pas répondu.
 
 | Réglage | Clé de `/etc/nodi/screen.json` | Option en ligne de commande |
 | --- | --- | --- |
-| Identifiant du pack (défaut `pole_position`) | `avatar` | `-avatar <id>` |
-| Dossier de packs supplémentaires (défaut vide) | `avatarDir` | `-avatar-dir <chemin>` |
+| Avatar initial (défaut `pole_position`) | `avatar` | `-avatar <id>` (fige aussi l’avatar : le réglage du cockpit ne s’applique plus) |
+| Dossier de packs installés (défaut `/var/lib/nodi/avatars`) | `avatarDir` | `-avatar-dir <chemin>` |
 
-Une option remplace la clé de configuration. Un identifiant inconnu, un pack
-invalide ou un pack `procedural` (non rendable sur le LCD) laisse un
-avertissement dans le journal et l’agent affiche `pole_position` ; l’écran ne
-tombe jamais. Les identifiants des packs embarqués ne peuvent pas être
-remplacés depuis `avatarDir`.
+Un pack **invalide ou non rendable** (par exemple `procedural`) ne remplace pas
+l’avatar affiché : l’agent garde le visage courant et écrit la raison **une
+fois** dans le journal ; une nouvelle version du dossier est retentée. Un
+identifiant qui n’existe plus nulle part (pack supprimé à la main) retombe sur
+`pole_position`. L’écran ne tombe jamais. Les packs `procedural` ne sont jamais
+installés par le cockpit.
 
 Le format d’un pack (manifeste, parties, expressions, bouche, grille de pixels,
 règles de validation) est décrit une seule fois dans
@@ -107,12 +120,14 @@ bouche de l’expression), `closed`, `wide`, `round` et `open`.
    `/etc/nodi/avatars/<id>/`, et renseignez
    `"avatarDir": "/etc/nodi/avatars"` et `"avatar": "<id>"` dans
    `/etc/nodi/screen.json`.
-3. Relancez `sudo systemctl restart nodi-screen` et vérifiez le journal :
-   l’agent signale la raison exacte si le pack est refusé.
+3. Choisissez-le dans le cockpit (ou relancez `sudo systemctl restart
+   nodi-screen`) et vérifiez le journal : l’agent signale la raison exacte si le
+   pack est refusé.
 
-Pour embarquer le pack dans le binaire, il faut l’ajouter à AICompanion et
-relancer `tools/sync_avatar_standard.py` : les dossiers `avatar/packs/` et
-`avatar/standard/` de l’agent sont des copies générées.
+Pour distribuer le pack à tous les boîtiers, ajoutez-le au dépôt `avatar-packs`
+(catalogue). Pour l’embarquer dans le binaire, il faut l’y ajouter et lancer
+`tools/sync_apps.py` : les dossiers `avatar/packs/` et `avatar/standard/` de
+l’agent sont des copies générées, à ne jamais modifier ici.
 
 ## Animer la bouche
 

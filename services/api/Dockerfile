@@ -21,6 +21,10 @@ COPY --from=build --chown=node:node /app/packages/sdk/package.json ./packages/sd
 COPY --from=build --chown=node:node /app/packages/sdk/dist ./packages/sdk/dist
 COPY --from=build --chown=node:node /app/services/api/package.json ./services/api/package.json
 COPY --from=build --chown=node:node /app/services/api/dist ./services/api/dist
+# Stamped copies of the Avatar Pack standard (schema, trusted public keys) and of the packs
+# bundled with the screen agent, at the same relative path the API reads in development.
+COPY --chown=node:node hardware/screen-agent-go/avatar/standard ./hardware/screen-agent-go/avatar/standard
+COPY --chown=node:node hardware/screen-agent-go/avatar/packs ./hardware/screen-agent-go/avatar/packs
 COPY --chown=node:node catalog ./catalog
 COPY --chown=node:node examples ./examples
 COPY services/api/entrypoint.sh /usr/local/bin/nodi-api-entrypoint

@@ -97,6 +97,11 @@ services:
       NODI_SETTINGS_ORIGIN: ${NODI_SETTINGS_ORIGIN:-}
       NODI_SETTINGS_PASSWORD_HASH: ${NODI_SETTINGS_PASSWORD_HASH:-}
       NODI_SCREEN_TOKEN: ${NODI_SCREEN_TOKEN:-}
+      # Avatar catalogue (docs/AVATAR_CATALOG.md): an empty URL means the public releases
+      # repository; plain http is accepted only on loopback and only with the explicit flag.
+      NODI_AVATAR_DIR: /var/lib/nodi/avatars
+      NODI_AVATAR_CATALOG_URL: ${NODI_AVATAR_CATALOG_URL:-}
+      NODI_AVATAR_ALLOW_INSECURE_URL: ${NODI_AVATAR_ALLOW_INSECURE_URL:-}
       CATALOG_DIRS: /app/catalog,/app/examples
       NODI_DATA_PATH: /data/store
       NODI_BITCOIN_DATA_PATH: /data/bitcoin
@@ -109,6 +114,10 @@ services:
       - store-data:/data/store
       - settings-data:/data/settings
       - miner-data:/data/miner:ro
+      # Avatar packs installed from the catalogue. A host directory, not a volume: the
+      # screen agent runs on the host (user nodi-screen, read-only posture) and only READS it.
+      # scripts/init.sh creates it (0755, UID 1000 = the container's `node` user).
+      - ${NODI_AVATAR_PATH:-/var/lib/nodi/avatars}:/var/lib/nodi/avatars
       # Read-only view of the datadir, only used to report the real free space
       # of the disk that holds the chain (not the eMMC store volume).
       - ${BITCOIN_DATA_PATH:-bitcoin-data}:/data/bitcoin:ro

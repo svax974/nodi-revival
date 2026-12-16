@@ -8,7 +8,9 @@ Le MVP fournit déjà quatre surfaces cohérentes :
 - un nœud Bitcoin Core 32.1, pruned et sans wallet embarqué ;
 - un mineur loterie SHA-256d, construit depuis les sources et désactivé par défaut ;
 - un store open source avec manifeste SDK, propositions et vote communautaire ;
-- un cockpit web et un agent pour écran ST7789 320×240.
+- un cockpit web et un agent pour écran ST7789 320×240, dont l’avatar se choisit,
+  s’installe et se met à jour depuis un [catalogue signé](docs/AVATAR_CATALOG.md)
+  (écran *Avatars* du cockpit).
 
 > [!WARNING]
 > Pré-alpha. N’utilisez pas ce projet pour conserver des fonds. Le wallet, les

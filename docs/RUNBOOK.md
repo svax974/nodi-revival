@@ -218,6 +218,55 @@ Les réglages sont conservés dans le volume `nodi_settings-data`. Utilisez la
 procédure ci-dessous avec ce volume et un nom d’archive distinct pour les
 sauvegarder. Gardez une copie privée de `.env` et du jeton LCD.
 
+## Avatars de l’écran
+
+Le cockpit (`/avatars`) liste les avatars fournis, installés et ceux du
+[catalogue signé](AVATAR_CATALOG.md), et choisit celui que montre le LCD. Les
+modifications demandent le mot de passe des réglages
+([Réglages protégés](#réglages-protégés)) ; la lecture non.
+
+**Dossier des packs installés.** `/var/lib/nodi/avatars` sur l’hôte
+(`NODI_AVATAR_PATH` dans `.env`), monté tel quel dans le conteneur API qui y
+écrit ; l’agent d’écran (hôte, utilisateur `nodi-screen`) le lit via
+`avatarDir`. `sudo ./scripts/init.sh` le crée. À la main :
+
+```bash
+sudo install -d -m 0755 -o 1000 -g 1000 /var/lib/nodi/avatars
+docker compose up -d api
+```
+
+UID 1000 est l’utilisateur `node` du conteneur ; les packs sont en
+`0755`/`0644`, lisibles par `nodi-screen` sans droit d’écriture. Les fichiers
+`.catalog-*` du dossier gardent la plus haute séquence de catalogue vue et le
+dernier index vérifié (sauvegardez-les avec le dossier si vous tenez à la
+protection contre le retour en arrière ; les packs eux-mêmes se réinstallent).
+Un `/etc/nodi/screen.json` ancien sans clé `avatarDir` utilise ce dossier par
+défaut ; redémarrez l’agent après une mise à jour du binaire.
+
+**Hors ligne.** Rien n’est automatique : sans Internet, le bouton « Vérifier les
+mises à jour » affiche « catalogue injoignable » et garde la dernière liste
+vérifiée ; les packs déjà installés continuent de servir. Une signature refusée
+ou une séquence plus ancienne affiche la raison et ne liste rien du catalogue.
+
+**Autre catalogue (démo, essais).** Dans `.env` (puis `docker compose up -d api`) :
+
+```bash
+NODI_AVATAR_CATALOG_URL=https://exemple.test/avatars/        # dossier contenant index.json
+```
+
+`http://127.0.0.1:…` n’est accepté qu’avec `NODI_AVATAR_ALLOW_INSECURE_URL=1`.
+Un catalogue signé par une autre clé demande `NODI_AVATAR_TRUSTED_KEYS=<chemin
+d’un trusted-keys.json>` (même format que
+`hardware/screen-agent-go/avatar/standard/trusted-keys.json`) ; en
+démonstration locale, lancez `./start_ui.sh` avec ces variables dans
+l’environnement. Les publier est l’affaire du dépôt `avatar-packs`
+(`tools/publish.py`).
+
+**Dépannage.** Le journal de l’API (`docker compose logs api`) dit pourquoi un
+catalogue ou une archive est refusé (identifiant, version, motif). Le journal de
+l’agent (`journalctl -u nodi-screen`) dit pourquoi un pack n’est pas affiché ; il
+garde alors l’ancien visage et ne le dit qu’une fois.
+
 ## Sauvegarde
 
 Le nœud Bitcoin peut resynchroniser sa chaîne ; la donnée irremplaçable du MVP

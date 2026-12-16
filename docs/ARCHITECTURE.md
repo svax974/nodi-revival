@@ -23,6 +23,9 @@ screen-agent (host, Go) ---- HTTP ----> status via control-ui
 
 bitcoin-core <---- private Docker network ---- core-api
 lottery-miner ---- state volume (read-only) --> core-api
+
+core-api ---- HTTPS, signed index ----> avatar catalogue (public GitHub releases)
+core-api ---- writes packs ----> /var/lib/nodi/avatars <---- reads ---- screen-agent (host)
 ```
 
 ## Status aggregation
@@ -57,12 +60,42 @@ shared:
 - Community manifests are data. Approval permits packaging review, not direct
   execution from an arbitrary URL.
 
+## Avatar catalogue
+
+The LCD face is an [Avatar Pack](AVATAR_STANDARD.md). The control API lists,
+installs and updates packs from the signed [catalogue](AVATAR_CATALOG.md), which
+owns the publication and verification rules; this section owns only the NOD-I
+data flow.
+
+1. `core-api` (`services/api/src/avatar-*.ts`) is the only component that
+   contacts the catalogue. A user action in the Avatars screen asks it to fetch
+   `index.json` and `index.json.sig` over HTTPS, verify the Ed25519 signature
+   with the public keys stamped into `hardware/screen-agent-go/avatar/standard/
+   trusted-keys.json` and refuse a lower `sequence` than the highest it has seen.
+2. An install downloads one archive, checks its size and SHA-256 against the
+   verified index, reads it with a minimal ZIP reader, validates the manifest
+   against the stamped schema and moves the pack atomically into
+   `NODI_AVATAR_DIR` (`/var/lib/nodi/avatars`).
+3. That directory is a **host bind mount**, not a Docker volume: the screen agent
+   runs on the host as `nodi-screen` and reads it (`avatarDir`). The API writes
+   (UID 1000, modes 0755/0644); the agent only reads.
+4. The choice of the avatar is the `avatar` device setting (validated against
+   installed and bundled ids). The agent already polls settings for the touch
+   pages; at each poll it re-reads the choice and the manifest stamp of the
+   chosen pack and switches without a restart. A pack the agent cannot load
+   leaves the current face on screen.
+
+The API image carries the stamped schema, keys and bundled packs at the same
+relative paths as the repository, so development and the image read the same
+files. A bundled and an installed pack of one id: the higher version wins, the
+bundled one on a tie.
+
 ## Packages
 
 | Path | Responsibility |
 | --- | --- |
 | `apps/control-ui` | cockpit, catalog, voting and SDK help |
-| `services/api` | status aggregation, catalog, governance and audit API |
+| `services/api` | status aggregation, catalog, governance and audit API, avatar catalogue client and installer |
 | `packages/sdk` | app types, JSON Schema, validation and CLI |
 | `catalog` | reviewed manifests shipped with this repository |
 | `examples/hello-nodi` | minimal third-party app example |
@@ -77,6 +110,9 @@ shared:
   absolute host datadir through `BITCOIN_DATA_PATH`.
 - Store proposals, votes and audit events: volume `store-data`, read/write for the API.
 - Miner state and logs: volume `miner-data`, read-only for the API.
+- Installed avatar packs, the highest catalogue sequence seen and the last
+  verified index: the host directory `NODI_AVATAR_PATH`
+  (`/var/lib/nodi/avatars` by default), bind-mounted into the API.
 - Device settings: volume `settings-data`, written atomically by the API and
   mounted read-only by the miner. The API validates updates from both clients.
   The miner supervisor polls this volume for the desired state and publishes
