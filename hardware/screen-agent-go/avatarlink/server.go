@@ -51,7 +51,7 @@ func (s *Server) SetInfo(info Info) {
 }
 
 // Serve runs handler on an already open listener with the protocol's server
-// timeouts.
+// timeouts, serving at most MaxConnections connections at once.
 func Serve(listener net.Listener, handler http.Handler) *Server {
 	srv := &http.Server{
 		Handler:           handler,
@@ -61,8 +61,9 @@ func Serve(listener net.Listener, handler http.Handler) *Server {
 		IdleTimeout:       30 * time.Second,
 		MaxHeaderBytes:    4 << 10,
 	}
+	limited := newLimitListener(listener, MaxConnections)
 	go func() {
-		if err := srv.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := srv.Serve(limited); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Printf("avatar link stopped: %v", err)
 		}
 	}()

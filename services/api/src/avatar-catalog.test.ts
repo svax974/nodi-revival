@@ -52,9 +52,22 @@ test('a well-signed index is still refused when its schemaVersion or content is 
   assert.equal(code(() => accept(signedIndex(key, [good], { schemaVersion: 2 }))), 'schema')
   assert.equal(code(() => accept(signedIndex(key, [good], { sequence: -1 }))), 'malformed')
   assert.equal(code(() => accept(signedIndex(key, [good, good]))), 'malformed')
-  for (const bad of [{ id: 'Bad-Id' }, { version: '1.0' }, { file: '../x.zip' }, { file: 'a/b.zip' }, { size: 3 << 20 }, { size: 0 }, { sha256: 'xyz' }, { kind: 'Vector' }, { previewFile: '/etc/passwd' }]) {
+  for (const bad of [{ id: 'Bad-Id' }, { version: '1.0' }, { file: '../x.zip' }, { file: 'a/b.zip' }, { size: 3 << 20 }, { size: 0 }, { sha256: 'xyz' }, { kind: 'Vector' }, { previewFile: '/etc/passwd' },
+    // The three preview fields come together or not at all, and are bounded.
+    { previewFile: 'a.png' }, { previewSize: 10 }, { previewSha256: 'a'.repeat(64) }, { previewFile: 'a.png', previewSize: 10 },
+    { previewFile: 'a.png', previewSha256: 'a'.repeat(64) }, { previewSize: 10, previewSha256: 'a'.repeat(64) },
+    { previewFile: 'a.png', previewSize: 0, previewSha256: 'a'.repeat(64) }, { previewFile: 'a.png', previewSize: (256 << 10) + 1, previewSha256: 'a'.repeat(64) },
+    { previewFile: 'a.png', previewSize: 1.5, previewSha256: 'a'.repeat(64) }, { previewFile: 'a.png', previewSize: 10, previewSha256: 'XYZ' }]) {
     assert.equal(code(() => accept(signedIndex(key, [{ ...good, ...bad }]))), 'malformed', JSON.stringify(bad))
   }
+})
+
+test('an index entry carries its three preview fields together', () => {
+  const key = newCatalogueKey()
+  const good = { ...entryFor('night_drive', '1.0.0', Buffer.from('zip')), previewFile: 'night.png', previewSize: 1203, previewSha256: 'b'.repeat(64) }
+  const signed = signedIndex(key, [good])
+  const [entry] = verifyIndex(signed.bytes, signed.signature, [key.trusted]).packs
+  assert.deepEqual([entry!.previewFile, entry!.previewSize, entry!.previewSha256], ['night.png', 1203, 'b'.repeat(64)])
 })
 
 test('loads the trusted keys file and refuses a malformed one', () => {

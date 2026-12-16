@@ -7,8 +7,22 @@ const idPattern = /^[a-z][a-z0-9_]{1,31}$/
 const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 export const MAX_PREVIEW_BYTES = 256 << 10
 
-/** True when `bytes` starts with the PNG signature: previews are served as images only if they are PNGs. */
+export const MAX_PREVIEW_SIDE = 2048
+
+/** True when `bytes` starts with the PNG signature. */
 export function isPng(bytes: Buffer): boolean { return bytes.subarray(0, 8).equals(pngSignature) }
+
+/**
+ * True when `bytes` is a PNG whose first chunk is a well-formed IHDR declaring
+ * 1 to 2048 pixels on each side (read from the bytes, never from a header), at
+ * most 256 KB: what the API serves as a preview. Nothing else is decoded here.
+ */
+export function isDisplayablePng(bytes: Buffer): boolean {
+  if (bytes.length > MAX_PREVIEW_BYTES || bytes.length < 33 || !isPng(bytes)) return false
+  if (bytes.readUInt32BE(8) !== 13 || bytes.subarray(12, 16).toString('latin1') !== 'IHDR') return false
+  const width = bytes.readUInt32BE(16), height = bytes.readUInt32BE(20)
+  return width >= 1 && width <= MAX_PREVIEW_SIDE && height >= 1 && height <= MAX_PREVIEW_SIDE
+}
 
 /**
  * A directory of packs, one sub-directory per id: the packs bundled with the box
@@ -46,14 +60,14 @@ export class PackDirectory {
     }
   }
 
-  /** The preview image of a pack, or null (no preview, too large, not a PNG). */
+  /** The preview image of a pack, or null (no preview, too large, not a PNG, dimensions out of range). */
   async preview(summary: PackSummary): Promise<Buffer | null> {
     if (!summary.preview) return null
     try {
       const path = join(this.directory, summary.id, summary.preview)
       if ((await stat(path)).size > MAX_PREVIEW_BYTES) return null
       const bytes = await readFile(path)
-      return isPng(bytes) ? bytes : null
+      return isDisplayablePng(bytes) ? bytes : null
     } catch { return null }
   }
 }

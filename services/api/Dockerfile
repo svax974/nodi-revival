@@ -23,7 +23,11 @@ COPY --from=build --chown=node:node /app/services/api/package.json ./services/ap
 COPY --from=build --chown=node:node /app/services/api/dist ./services/api/dist
 # Stamped copies of the Avatar Pack standard (schema, trusted public keys) and of the packs
 # bundled with the screen agent, at the same relative path the API reads in development.
-COPY --chown=node:node hardware/screen-agent-go/avatar/standard ./hardware/screen-agent-go/avatar/standard
+# The standard (schema, trusted-keys.json) is the trust root of the catalogue: owned by root and
+# read-only, so the unprivileged API process cannot rewrite the public keys it verifies against.
+COPY hardware/screen-agent-go/avatar/standard ./hardware/screen-agent-go/avatar/standard
+RUN chown -R root:root ./hardware/screen-agent-go/avatar/standard \
+ && chmod -R a=rX ./hardware/screen-agent-go/avatar/standard
 COPY --chown=node:node hardware/screen-agent-go/avatar/packs ./hardware/screen-agent-go/avatar/packs
 COPY --chown=node:node catalog ./catalog
 COPY --chown=node:node examples ./examples

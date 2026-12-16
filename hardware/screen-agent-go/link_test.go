@@ -74,7 +74,7 @@ func TestAvatarLinkDeliversSignedMessagesAndStops(t *testing.T) {
 	}
 	secret := []byte(secretText) // the HMAC key is the file's trimmed text
 	send := func(method, path, body string) int {
-		unix := time.Now().Unix()
+		unix := time.Now().UnixMilli()
 		req, _ := http.NewRequest(method, "http://"+addr+path, strings.NewReader(body))
 		req.Header.Set(avatarlink.HeaderTime, strconv.FormatInt(unix, 10))
 		req.Header.Set(avatarlink.HeaderSignature, avatarlink.Sign(secret, unix, method, path, []byte(body)))
@@ -103,8 +103,10 @@ func TestAvatarLinkInfoFollowsTheShownPack(t *testing.T) {
 	config.AvatarLink = &avatarlink.Config{Listen: addr, SecretPath: writeSecret(t, secretText+"\n")}
 	_, stop, usePack := startAvatarLink(config, avatar.Default(), func() bool { return false })
 	defer stop()
+	age := int64(0)
 	info := func() string {
-		unix := time.Now().Unix()
+		age++ // the box refuses a repeated (time, signature) pair: each request gets its own second
+		unix := time.Now().UnixMilli() - age*1000
 		req, _ := http.NewRequest("GET", "http://"+addr+avatarlink.PathInfo, nil)
 		req.Header.Set(avatarlink.HeaderTime, strconv.FormatInt(unix, 10))
 		req.Header.Set(avatarlink.HeaderSignature, avatarlink.Sign([]byte(secretText), unix, "GET", avatarlink.PathInfo, nil))
@@ -116,8 +118,8 @@ func TestAvatarLinkInfoFollowsTheShownPack(t *testing.T) {
 		raw, _ := io.ReadAll(res.Body)
 		return string(raw)
 	}
-	if !strings.Contains(info(), `"avatar":"pole_position"`) {
-		t.Fatalf("initial info: %s", info())
+	if first := info(); !strings.Contains(first, `"avatar":"pole_position"`) {
+		t.Fatalf("initial info: %s", first)
 	}
 	usePack(loadNightDrive(t))
 	if got := info(); !strings.Contains(got, `"avatar":"night_drive"`) || !strings.Contains(got, `"reference"`) {

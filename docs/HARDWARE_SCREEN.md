@@ -131,8 +131,11 @@ décrits dans ce seul document ; voici l’activation côté boîtier.
    sudo chmod 0600 /etc/nodi/avatar-link.secret
    ```
 
-2. Ajoutez à `/etc/nodi/screen.json` l’adresse **explicite** du boîtier sur le
-   réseau local (jamais `0.0.0.0`, `::` ni un hôte vide : l’agent les refuse) :
+2. Ajoutez à `/etc/nodi/screen.json` l’adresse **explicite** du boîtier sur un
+   réseau privé : bouclage, RFC 1918 (`192.168.x.x`, `10.x.x.x`, `172.16-31.x.x`),
+   IPv6 unique-local ou lien local, ou `100.64.0.0/10` (VPN type Tailscale).
+   L’agent refuse `0.0.0.0`, `::`, un hôte vide, un nom d’hôte et toute adresse
+   publique :
 
    ```json
    "avatarLink": { "listen": "192.168.1.20:8790", "secretPath": "/etc/nodi/avatar-link.secret" }
@@ -142,7 +145,7 @@ décrits dans ce seul document ; voici l’activation côté boîtier.
 3. Relancez `sudo systemctl restart nodi-screen` et lisez le journal : la ligne
    `avatar link listening on …` confirme l’ouverture, `avatar link disabled: …`
    donne la raison d’un refus (secret absent, illisible ou de moins de 32 octets,
-   adresse invalide). L’agent continue de fonctionner sans le lien dans ce cas.
+   adresse invalide ou publique). L’agent continue de fonctionner sans le lien dans ce cas.
 4. Copiez le même secret dans AICompanion (Réglages, section écran NOD-I) et
    utilisez son bouton de test.
 

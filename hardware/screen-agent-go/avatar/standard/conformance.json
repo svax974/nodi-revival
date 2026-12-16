@@ -120,18 +120,18 @@
     "keyIsTextBytes": true,
     "vectors": [
       {
-        "time": "1765900000",
+        "time": "1765900000123",
         "method": "POST",
         "path": "/avatar/state",
         "body": "{\"v\":1,\"state\":\"speaking\",\"mood\":\"happy\",\"viseme\":\"open\"}",
-        "signature": "4d0f109dd4ec577635789a5ad49039c781c0b59fffc6e059546142db2cb878a4"
+        "signature": "f5a0f65174d4d39f4e705dafe8097aae263bb84810152d0d4788615f3baa91b7"
       },
       {
-        "time": "1765900000",
+        "time": "1765900000123",
         "method": "GET",
         "path": "/avatar/info",
         "body": "",
-        "signature": "f3cfe3c171cddfdd17b85691a71602b0850912cc25723b00833ee32b782c6923"
+        "signature": "d2286b078989a71c96aa10bbc7a845bd7fa9128a4a32fcd8b8af629729c7e71d"
       }
     ]
   }

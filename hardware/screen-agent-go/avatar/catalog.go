@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -84,10 +83,12 @@ func Lookup(id, avatarDir string) (*Pack, error) {
 }
 
 func loadInstalled(id, avatarDir string) (*Pack, error) {
-	if _, err := os.Stat(avatarDir); err != nil {
-		return nil, fmt.Errorf("avatarDir: %w", err)
+	root, err := openInstalled(avatarDir)
+	if err != nil {
+		return nil, err
 	}
-	return Load(os.DirFS(avatarDir), id)
+	defer root.Close()
+	return Load(regularFS{root}, id)
 }
 
 // CompareVersions orders two "major.minor.patch" versions; a missing or

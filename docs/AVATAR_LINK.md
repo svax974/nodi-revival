@@ -15,8 +15,9 @@ Last verified against source: 2026-12-16 (implemented in AICompanion `lib/servic
 ## 1. Principles
 
 - **Off by default.** The agent opens no socket unless `avatarLink` is configured.
-- **LAN only, never public.** The agent binds one explicit address (an IP literal; a wildcard — `0.0.0.0`,
-  `::`, empty host — or a host name is refused). The box is not to be port-forwarded.
+- **LAN only, never public.** The agent binds one explicit address (an IP literal of a private network — RFC 1918, unique-local IPv6, link-local, loopback or the
+  100.64.0.0/10 range used by VPNs such as Tailscale; a wildcard, a public address, an empty host or a host name
+  is refused). The box is not to be port-forwarded.
 - **State, not content.** Only `state`, `mood` and `viseme` cross the link: never text, audio,
   names or history.
 - **The shared secret never travels.** Requests are signed (§3); the secret lives in
@@ -38,12 +39,14 @@ disables the link with a log line.
 
 ## 3. Signature
 
-Headers `X-Avatar-Time` (Unix seconds) and `X-Avatar-Signature` =
+Headers `X-Avatar-Time` (Unix **milliseconds**) and `X-Avatar-Signature` =
 `hex(HMAC-SHA256(secret, time + "\n" + METHOD + "\n" + path + "\n" + body))`, compared in
 constant time. **The HMAC key is the UTF-8 bytes of the secret as text** (pinned by `linkSignature` in `avatars/conformance.json`) (the 64 hex characters of the file,
-trimmed of surrounding whitespace), not the 32 bytes they encode; `time` is the decimal Unix seconds exactly
-as sent in `X-Avatar-Time`, `path` the request path without query. A request more than 30 s away from the box's clock is refused (`401`); within
-that window a replay can only repeat a face state, which is accepted. The box answers `401`
+trimmed of surrounding whitespace), not the 32 bytes they encode; `time` is the decimal Unix milliseconds exactly
+as sent in `X-Avatar-Time`, `path` the request path without query. A request more than 30 s (30 000 ms) away from the box's clock is refused (`401`); within
+that window a replay can only repeat a face state, which is accepted, **but the box refuses an already seen
+(`time`, signature) pair inside the window**; a client therefore makes its `time` strictly increasing (it adds 1 ms when
+the clock has not moved), so two identical messages are never byte-identical (`401`) so a captured message cannot drain the rate limit. The box answers `401`
 with no detail on any failure, and never logs the secret or a signature.
 
 ## 4. What the box does with it

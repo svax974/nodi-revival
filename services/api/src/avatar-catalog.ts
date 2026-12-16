@@ -17,7 +17,10 @@ export interface IndexEntry {
   file: string
   size: number
   sha256: string
+  /** The three preview fields are signed and come together, or none (docs/AVATAR_CATALOG.md section 3). */
   previewFile?: string
+  previewSize?: number
+  previewSha256?: string
 }
 
 export interface CatalogIndex { schemaVersion: 1; sequence: number; keyId: string; generatedAt: string; packs: IndexEntry[] }
@@ -38,6 +41,16 @@ export function loadTrustedKeys(path: string): TrustedKey[] {
 }
 
 function malformed(reason: string): never { throw new AvatarError('malformed', reason) }
+
+/** previewFile, previewSize and previewSha256 are all present or all absent; a partial set refuses the entry (so the whole index). */
+function checkPreviewFields(e: Record<string, unknown>, previewFile: string): { previewSize: number; previewSha256: string } | null {
+  const { previewSize, previewSha256 } = e
+  if (previewFile === '' && previewSize === undefined && previewSha256 === undefined) return null
+  if (previewFile === '' || previewSize === undefined || previewSha256 === undefined) return malformed('pack preview fields are partial')
+  if (typeof previewSize !== 'number' || !Number.isInteger(previewSize) || previewSize < 1 || previewSize > FETCH_LIMITS.previewBytes) return malformed('pack previewSize')
+  if (typeof previewSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(previewSha256)) return malformed('pack previewSha256')
+  return { previewSize, previewSha256 }
+}
 
 function checkEntry(value: unknown): IndexEntry {
   if (typeof value !== 'object' || value === null) return malformed('pack entry')
@@ -61,9 +74,10 @@ function checkEntry(value: unknown): IndexEntry {
   if (!/^[0-9a-f]{64}$/.test(sha256)) malformed('pack sha256')
   const previewFile = text('previewFile', 100, true), painter = text('painter', 32, true)
   if (previewFile !== '' && !fileNamePattern.test(previewFile)) malformed('pack previewFile')
+  const preview = checkPreviewFields(e, previewFile)
   return {
     id, name: text('name', 40), version, kind, description: text('description', 300, true), file, size: size as number, sha256,
-    ...(painter ? { painter } : {}), ...(previewFile ? { previewFile } : {}),
+    ...(painter ? { painter } : {}), ...(preview ? { previewFile, ...preview } : {}),
   }
 }
 
@@ -117,8 +131,9 @@ export class CatalogClient {
 
   fetchArchive(entry: IndexEntry): Promise<Buffer> { return this.get(entry.file, FETCH_LIMITS.archiveBytes) }
 
+  /** The preview, read at most as far as the SIGNED `previewSize` (enforced while streaming). The caller still checks the hash. */
   fetchPreview(entry: IndexEntry): Promise<Buffer> {
-    if (!entry.previewFile) throw new AvatarError('not-found', 'no preview')
-    return this.get(entry.previewFile, FETCH_LIMITS.previewBytes)
+    if (!entry.previewFile || entry.previewSize === undefined) throw new AvatarError('not-found', 'no preview')
+    return this.get(entry.previewFile, Math.min(entry.previewSize, FETCH_LIMITS.previewBytes))
   }
 }

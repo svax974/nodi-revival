@@ -31,11 +31,18 @@ Le MVP ne gère ni seed ni clé privée et lance Bitcoin Core avec
   réservés à l’écran ;
 - le lien avatar de l’agent Go ([protocole](AVATAR_LINK.md)) est désactivé par
   défaut : sans `avatarLink` dans `screen.json`, aucun port n’est ouvert. Activé,
-  il écoute une adresse explicite du réseau local (jamais un joker), exige une
-  signature HMAC-SHA256 avec horodatage sur chaque requête et ne transporte que
-  trois énumérations (état, humeur, pose de bouche), jamais de contenu. Il ne
-  doit jamais être redirigé vers Internet ; le secret et les signatures ne sont
-  jamais journalisés ;
+  il n’écoute qu’une adresse IP explicite d’un **réseau privé** (bouclage, RFC 1918,
+  IPv6 unique-local, lien local ou `100.64.0.0/10` des VPN type Tailscale) : un
+  joker, une adresse publique, un hôte vide ou un nom d’hôte est refusé au
+  démarrage. Il sert au plus 16 connexions simultanées (au-delà, elles attendent
+  dans la file du noyau) et garde les délais du serveur. Il exige une signature
+  HMAC-SHA256 avec horodatage sur chaque requête, **refuse un couple
+  (horodatage, signature) déjà vu** dans la fenêtre de ±30 s (`401`, mémoire
+  bornée à 1024 couples, purgée au-delà de la fenêtre) avant de décompter la
+  limite de débit, de sorte qu’un message capturé ne peut pas vider ce quota. Il
+  ne transporte que trois énumérations (état, humeur, pose de bouche), jamais de
+  contenu. Il ne doit jamais être redirigé vers Internet ; le secret et les
+  signatures ne sont jamais journalisés ;
 - le réseau Docker `nodi-private` n’est pas `internal` : le conteneur API peut
   joindre Internet. Il ne le fait que pour le [catalogue d’avatars](#catalogue-davatars),
   sur action manuelle, jamais pour Bitcoin ni le mineur (qui n’ont aucune
@@ -75,17 +82,35 @@ n’est pas concerné.
   (démos et tests). Au plus 5 redirections, toutes en HTTPS, délai total de 10 s.
   Tailles plafonnées **pendant la lecture** : index 256 Ko, archive 2 Mio, aperçu
   256 Ko. Une redirection peut viser n’importe quel hôte HTTPS ; son contenu n’est
-  jamais renvoyé tel quel (index vérifié par signature, archive par empreinte,
-  aperçu par signature PNG).
+  jamais renvoyé tel quel (index vérifié par signature, archive et aperçu par
+  taille et empreinte signées, voir « Aperçus »).
 - **Signature.** L’index est vérifié en Ed25519 (`node:crypto`) sur les octets
   exacts reçus, avec la clé que nomme son `keyId` dans
   `hardware/screen-agent-go/avatar/standard/trusted-keys.json` (copie estampillée,
   une liste : une clé peut tourner avec une mise à jour du logiciel).
   `schemaVersion` inconnu, clé inconnue, signature fausse ou `sequence` inférieure
   à la plus haute déjà vue (conservée dans `.catalog-state.json`) : le catalogue
-  entier est refusé, rien n’en est listé, la raison est affichée.
+  entier est refusé, rien n’en est listé, la raison est affichée. La même règle
+  de `sequence` s’applique à la copie de l’index relue au démarrage : un ancien
+  index validement signé, déposé dans le dossier d’état, n’est pas utilisé. Le
+  fichier de clés de l’image Docker appartient à `root` et est en lecture seule :
+  le processus `node` ne peut pas le réécrire.
   `NODI_AVATAR_TRUSTED_KEYS` remplace le fichier de clés pour les démos ; il est
   journalisé et appartient à l’opérateur, qui possède déjà l’environnement.
+- **Aperçus.** Chaque entrée de l'index porte `previewFile`, `previewSize` et
+  `previewSha256` **dans la partie signée**, tous ensemble ou aucun (une entrée
+  partielle fait refuser l'index). L'API ne sert une image qu'après avoir
+  comparé sa taille (lue en flux, plafond 256 Ko) et son SHA-256 à l'index signé,
+  puis lu la signature PNG et l'en-tête IHDR dans les octets (côtés de 1 à
+  2048 px) ; elle répond `image/png` avec `X-Content-Type-Options: nosniff`. Un
+  aperçu de pack installé ou fourni est comparé à l'index quand celui-ci décrit
+  la même version, et passe dans tous les cas les contrôles PNG et de taille.
+  `GET /api/avatars/<id>/preview` est anonyme : il ne peut donc pas déclencher de
+  téléchargement à volonté. Les téléchargements sont **fusionnés** (une requête
+  amont par identifiant, quel que soit le nombre de lecteurs), **plafonnés à 2
+  simultanés**, leurs échecs sont **mémorisés 60 s** (pas de nouvelle tentative),
+  et les images vérifiées sont gardées dans un cache LRU de 64 entrées rempli en
+  arrière-plan après chaque vérification authentifiée du catalogue.
 - **Archive.** Taille et SHA-256 sont comparés à l’index avant toute ouverture.
   Le lecteur ZIP est écrit sur `node:zlib` (`services/api/src/avatar-zip.ts`)
   plutôt que d’ajouter une dépendance : l’image de l’API n’en a qu’une et les
@@ -111,7 +136,12 @@ n’est pas concerné.
   aucun droit d’écriture, donc compromettre l’agent ne permet pas de modifier un
   pack. L’installation extrait dans un dossier temporaire du même dossier puis
   renomme ; l’ancienne version reste en place jusqu’à ce que la nouvelle y soit.
-  Les fichiers d’état sont en `0600`.
+  Les fichiers d’état sont en `0600`. Le dossier étant partagé, l’agent d’écran
+  n’y lit rien sans l’avoir contrôlé : chaque entrée (dossier du pack compris) est
+  examinée par `Lstat` et doit être un fichier ordinaire ou un vrai dossier, sans
+  lien symbolique, périphérique ni FIFO (une FIFO nommée `avatar.json` bloquerait
+  sinon la boucle principale), et la lecture est confinée au dossier par
+  `os.OpenRoot`. Un pack refusé laisse l’ancien visage à l’écran.
 - **Modifications.** `POST /api/settings/avatars/check`, `…/install` et
   `DELETE /api/settings/avatars/<id>` exigent la session des réglages (mot de
   passe, cookie, origine HTTPS), comme tout changement de réglage. Le cookie est
@@ -152,6 +182,9 @@ publier une SBOM et faire vérifier les builds par CI.
 | journal qui remplit l’eMMC | rotation Docker 10 Mo × 3, journald 200 Mo, `miner.log` plafonné | pas de supervision de l’espace restant |
 | catalogue d’avatars falsifié ou rejoué | signature Ed25519, `sequence` monotone, empreinte de l’archive | clé de signature compromise (nouvelle clé par mise à jour) |
 | archive d’avatar piégée (zip-slip, bombe, symlink) | lecteur ZIP strict, tailles réelles plafonnées, écriture dans un dossier temporaire | aucun connu |
+| aperçu d’avatar falsifié, ou téléchargements amont provoqués par des lecteurs anonymes | taille et SHA-256 signés, PNG/IHDR relus, requêtes fusionnées, 2 téléchargements au plus, échecs mémorisés | aucun connu |
+| dossier d’avatars piégé (lien symbolique, FIFO) | `Lstat` + fichiers ordinaires seulement, lecture confinée par `os.OpenRoot` | un pack remplacé par un autre pack ordinaire du même dossier |
+| lien avatar : capture et rejeu, saturation de connexions, adresse publique | horodatage + HMAC, refus d’un couple déjà vu, 16 connexions, adresse privée imposée | un rejeu dans la même seconde d’un message identique légitime est refusé aussi |
 | pack valide mais invalide pour l’écran | l’agent garde l’ancien visage et journalise une fois | visage inchangé jusqu’à correction |
 | RPC lent pendant la validation | timeout 15 s puis dernier état connu marqué `stale` | un RPC bloqué reste invisible au-delà de 5 min |
 

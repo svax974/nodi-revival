@@ -30,10 +30,10 @@ func TestSignatureVectors(t *testing.T) {
 		body         string
 		want         string
 	}{
-		{1765900000, "POST", "/avatar/state", `{"v":1,"state":"speaking","mood":"happy","viseme":"open"}`,
-			"4d0f109dd4ec577635789a5ad49039c781c0b59fffc6e059546142db2cb878a4"},
-		{1765900000, "GET", "/avatar/info", ``,
-			"f3cfe3c171cddfdd17b85691a71602b0850912cc25723b00833ee32b782c6923"},
+		{1765900000123, "POST", "/avatar/state", `{"v":1,"state":"speaking","mood":"happy","viseme":"open"}`,
+			"f5a0f65174d4d39f4e705dafe8097aae263bb84810152d0d4788615f3baa91b7"},
+		{1765900000123, "GET", "/avatar/info", ``,
+			"d2286b078989a71c96aa10bbc7a845bd7fa9128a4a32fcd8b8af629729c7e71d"},
 	} {
 		if got := Sign(testSecret, v.unix, v.method, v.path, []byte(v.body)); got != v.want {
 			t.Errorf("%s %s: signature %s, expected %s", v.method, v.path, got, v.want)
@@ -75,7 +75,7 @@ const goodBody = `{"v":1,"state":"speaking","mood":"happy","viseme":"open"}`
 
 func TestAcceptedMessageReachesTheLoop(t *testing.T) {
 	f := newFixture()
-	w := f.do(f.signed("POST", PathState, goodBody, f.now.Unix()))
+	w := f.do(f.signed("POST", PathState, goodBody, f.now.UnixMilli()))
 	if w.Code != http.StatusNoContent || w.Body.Len() != 0 {
 		t.Fatalf("status %d, body %q", w.Code, w.Body)
 	}
@@ -83,24 +83,24 @@ func TestAcceptedMessageReachesTheLoop(t *testing.T) {
 	if u.State == nil || *u.State != avatar.StateSpeaking || *u.Mood != "happy" || *u.Viseme != avatar.Open {
 		t.Fatalf("update %+v", u)
 	}
-	f.do(f.signed("POST", PathState, `{"v":1,"mood":"sad"}`, f.now.Unix()))
+	f.do(f.signed("POST", PathState, `{"v":1,"mood":"sad"}`, f.now.UnixMilli()))
 	if u = <-f.updates; u.State != nil || u.Viseme != nil || *u.Mood != "sad" {
 		t.Fatalf("absent fields must stay nil: %+v", u)
 	}
 }
 
 func TestSignatureMatrix(t *testing.T) {
-	now := testNow.Unix()
+	now := testNow.UnixMilli()
 	post := func(unix int64) *http.Request { f := newFixture(); return f.signed("POST", PathState, goodBody, unix) }
 	for name, tc := range map[string]struct {
 		build func() *http.Request
 		want  int
 	}{
 		"valid":             {func() *http.Request { return post(now) }, 204},
-		"skew of 30 s":      {func() *http.Request { return post(now - 30) }, 204},
-		"future of 30 s":    {func() *http.Request { return post(now + 30) }, 204},
-		"stale by 31 s":     {func() *http.Request { return post(now - 31) }, 401},
-		"future by 31 s":    {func() *http.Request { return post(now + 31) }, 401},
+		"skew of 30 s":      {func() *http.Request { return post(now - 30000) }, 204},
+		"future of 30 s":    {func() *http.Request { return post(now + 30000) }, 204},
+		"stale by 31 s":     {func() *http.Request { return post(now - 31000) }, 401},
+		"future by 31 s":    {func() *http.Request { return post(now + 31000) }, 401},
 		"ancient":           {func() *http.Request { return post(1) }, 401},
 		"missing signature": {func() *http.Request { r := post(now); r.Header.Del(HeaderSignature); return r }, 401},
 		"missing time":      {func() *http.Request { r := post(now); r.Header.Del(HeaderTime); return r }, 401},
@@ -167,8 +167,8 @@ func TestSignatureMatrix(t *testing.T) {
 func TestWrongSecretIsRefused(t *testing.T) {
 	f := newFixture()
 	r := httptest.NewRequest("POST", PathState, strings.NewReader(goodBody))
-	r.Header.Set(HeaderTime, strconv.FormatInt(f.now.Unix(), 10))
-	r.Header.Set(HeaderSignature, Sign(bytes.Repeat([]byte{7}, 32), f.now.Unix(), "POST", PathState, []byte(goodBody)))
+	r.Header.Set(HeaderTime, strconv.FormatInt(f.now.UnixMilli(), 10))
+	r.Header.Set(HeaderSignature, Sign(bytes.Repeat([]byte{7}, 32), f.now.UnixMilli(), "POST", PathState, []byte(goodBody)))
 	if w := f.do(r); w.Code != 401 {
 		t.Fatalf("status %d", w.Code)
 	}
@@ -205,7 +205,7 @@ func TestValidationMatrix(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture()
-			if w := f.do(f.signed("POST", PathState, tc.body, f.now.Unix())); w.Code != tc.want {
+			if w := f.do(f.signed("POST", PathState, tc.body, f.now.UnixMilli())); w.Code != tc.want {
 				t.Fatalf("status %d, expected %d", w.Code, tc.want)
 			}
 			if got := len(f.updates); (tc.want == 204) != (got == 1) {
@@ -218,18 +218,22 @@ func TestValidationMatrix(t *testing.T) {
 func TestBodyTooLarge(t *testing.T) {
 	f := newFixture()
 	body := `{"v":1,"state":"idle"}` + strings.Repeat(" ", MaxBodyBytes)
-	if w := f.do(f.signed("POST", PathState, body, f.now.Unix())); w.Code != http.StatusRequestEntityTooLarge {
+	if w := f.do(f.signed("POST", PathState, body, f.now.UnixMilli())); w.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("status %d", w.Code)
 	}
 	exact := `{"v":1}` + strings.Repeat(" ", MaxBodyBytes-len(`{"v":1}`))
-	if w := f.do(f.signed("POST", PathState, exact, f.now.Unix())); w.Code != http.StatusNoContent {
+	if w := f.do(f.signed("POST", PathState, exact, f.now.UnixMilli())); w.Code != http.StatusNoContent {
 		t.Fatalf("a body of exactly %d bytes: status %d", MaxBodyBytes, w.Code)
 	}
 }
 
 func TestRateLimit(t *testing.T) {
 	f := newFixture()
-	send := func() int { return f.do(f.signed("POST", PathState, `{"v":1}`, f.now.Unix())).Code }
+	n := 0
+	send := func() int { // each message differs (padding), so none is a replay
+		n++
+		return f.do(f.signed("POST", PathState, `{"v":1}`+strings.Repeat(" ", n), f.now.UnixMilli())).Code
+	}
 	for i := 0; i < RatePerSecond; i++ {
 		if code := send(); code != 204 {
 			t.Fatalf("message %d refused with %d", i+1, code)
@@ -257,23 +261,95 @@ func TestUnauthenticatedFloodDoesNotConsumeTheQuota(t *testing.T) {
 	f := newFixture()
 	for i := 0; i < 5*RatePerSecond; i++ {
 		f.do(httptest.NewRequest("POST", PathState, strings.NewReader(goodBody)))
+		bad := f.signed("POST", PathState, goodBody, f.now.UnixMilli())
+		bad.Header.Set(HeaderSignature, strings.Repeat("00", 32))
+		f.do(bad)
 	}
-	if w := f.do(f.signed("POST", PathState, goodBody, f.now.Unix())); w.Code != 204 {
+	if w := f.do(f.signed("POST", PathState, goodBody, f.now.UnixMilli())); w.Code != 204 {
 		t.Fatalf("status %d", w.Code)
+	}
+}
+
+func TestReplayIsRefusedAndDoesNotDrainTheRateLimit(t *testing.T) {
+	f := newFixture()
+	captured := func() *http.Request { return f.signed("POST", PathState, goodBody, f.now.UnixMilli()) }
+	if w := f.do(captured()); w.Code != 204 {
+		t.Fatalf("first send: %d", w.Code)
+	}
+	for i := 0; i < 5*RatePerSecond; i++ {
+		if w := f.do(captured()); w.Code != 401 || w.Body.Len() != 0 {
+			t.Fatalf("replay %d: status %d, body %q", i+1, w.Code, w.Body)
+		}
+	}
+	if len(f.updates) != 1 {
+		t.Fatalf("%d updates queued, replays must not reach the loop", len(f.updates))
+	}
+	// The flood of replays left the bucket intact: RatePerSecond-1 fresh
+	// messages (the first one already spent a token) still pass.
+	for i := 1; i < RatePerSecond; i++ {
+		if w := f.do(f.signed("POST", PathState, `{"v":1}`+strings.Repeat(" ", i), f.now.UnixMilli())); w.Code != 204 {
+			t.Fatalf("fresh message %d: %d", i, w.Code)
+		}
+	}
+}
+
+func TestSameBodyWithANewTimeIsNotAReplay(t *testing.T) {
+	f := newFixture()
+	if w := f.do(f.signed("POST", PathState, goodBody, f.now.UnixMilli())); w.Code != 204 {
+		t.Fatalf("first send: %d", w.Code)
+	}
+	if w := f.do(f.signed("POST", PathState, goodBody, f.now.UnixMilli())); w.Code != 401 {
+		t.Fatalf("same second: %d", w.Code)
+	}
+	f.now = f.now.Add(time.Second)
+	if w := f.do(f.signed("POST", PathState, goodBody, f.now.UnixMilli())); w.Code != 204 {
+		t.Fatalf("a new time must be accepted: %d", w.Code)
+	}
+}
+
+func TestReplayKeyIgnoresSpelling(t *testing.T) {
+	f := newFixture()
+	if w := f.do(f.signed("POST", PathState, goodBody, f.now.UnixMilli())); w.Code != 204 {
+		t.Fatalf("first send: %d", w.Code)
+	}
+	upper := f.signed("POST", PathState, goodBody, f.now.UnixMilli())
+	upper.Header.Set(HeaderSignature, strings.ToUpper(upper.Header.Get(HeaderSignature)))
+	if w := f.do(upper); w.Code != 401 {
+		t.Fatalf("uppercase signature replay: %d", w.Code)
+	}
+	plus := f.signed("POST", PathState, goodBody, f.now.UnixMilli())
+	plus.Header.Set(HeaderTime, "+"+plus.Header.Get(HeaderTime))
+	if w := f.do(plus); w.Code != 401 {
+		t.Fatalf("explicit plus sign replay: %d", w.Code)
+	}
+}
+
+func TestRateLimitedRequestMayBeResent(t *testing.T) {
+	f := newFixture()
+	for i := 0; i < RatePerSecond; i++ {
+		f.do(f.signed("POST", PathState, `{"v":1}`+strings.Repeat(" ", i), f.now.UnixMilli()))
+	}
+	limited := func() *http.Request { return f.signed("POST", PathState, goodBody, f.now.UnixMilli()) }
+	if w := f.do(limited()); w.Code != http.StatusTooManyRequests {
+		t.Fatalf("over the rate: %d", w.Code)
+	}
+	f.now = f.now.Add(100 * time.Millisecond)
+	if w := f.do(limited()); w.Code != 204 {
+		t.Fatalf("resending a refused message once tokens are back: %d", w.Code)
 	}
 }
 
 func TestFullChannelAnswers429(t *testing.T) {
 	f := newFixture()
 	f.handler.updates = make(chan Update)
-	if w := f.do(f.signed("POST", PathState, goodBody, f.now.Unix())); w.Code != http.StatusTooManyRequests {
+	if w := f.do(f.signed("POST", PathState, goodBody, f.now.UnixMilli())); w.Code != http.StatusTooManyRequests {
 		t.Fatalf("status %d", w.Code)
 	}
 }
 
 func TestInfo(t *testing.T) {
 	f := newFixture()
-	w := f.do(f.signed("GET", PathInfo, "", f.now.Unix()))
+	w := f.do(f.signed("GET", PathInfo, "", f.now.UnixMilli()))
 	if w.Code != 200 || w.Header().Get("Content-Type") != "application/json" {
 		t.Fatalf("status %d, %v", w.Code, w.Header())
 	}
@@ -281,13 +357,15 @@ func TestInfo(t *testing.T) {
 		t.Fatalf("body %s", got)
 	}
 	f.live = true
-	if got := f.do(f.signed("GET", PathInfo, "", f.now.Unix())).Body.String(); !strings.HasSuffix(got, `"live":true}`) {
+	f.now = f.now.Add(time.Second) // a new time: the same request would be a replay
+	if got := f.do(f.signed("GET", PathInfo, "", f.now.UnixMilli())).Body.String(); !strings.HasSuffix(got, `"live":true}`) {
 		t.Fatalf("body %s", got)
 	}
 	empty := NewHandler(testSecret, Info{Avatar: "x"}, func() bool { return false }, f.updates)
 	empty.now = f.handler.now
+	f.now = f.now.Add(time.Second)
 	w = httptest.NewRecorder()
-	empty.ServeHTTP(w, f.signed("GET", PathInfo, "", f.now.Unix()))
+	empty.ServeHTTP(w, f.signed("GET", PathInfo, "", f.now.UnixMilli()))
 	if !strings.Contains(w.Body.String(), `"expressions":[]`) {
 		t.Fatalf("a nil expression list must serialise as []: %s", w.Body)
 	}
@@ -302,7 +380,7 @@ func TestAuthenticatedRoutingErrors(t *testing.T) {
 		{"GET", PathState, 405}, {"POST", PathInfo, 405}, {"DELETE", PathState, 405},
 		{"GET", "/", 404}, {"POST", "/avatar", 404},
 	} {
-		if w := f.do(f.signed(tc.method, tc.path, "", f.now.Unix())); w.Code != tc.want || w.Body.Len() != 0 {
+		if w := f.do(f.signed(tc.method, tc.path, "", f.now.UnixMilli())); w.Code != tc.want || w.Body.Len() != 0 {
 			t.Errorf("%s %s: status %d", tc.method, tc.path, w.Code)
 		}
 	}
@@ -320,7 +398,7 @@ func TestEndToEndOverLoopback(t *testing.T) {
 		t.Fatalf("Addr %s", server.Addr())
 	}
 	send := func(method, path, body string) *http.Response {
-		unix := time.Now().Unix()
+		unix := time.Now().UnixMilli()
 		req, _ := http.NewRequest(method, "http://"+server.Addr()+path, strings.NewReader(body))
 		req.Header.Set(HeaderTime, strconv.FormatInt(unix, 10))
 		req.Header.Set(HeaderSignature, Sign(testSecret, unix, method, path, []byte(body)))

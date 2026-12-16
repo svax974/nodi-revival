@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
-import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -8,11 +8,11 @@ import { AvatarError, type AvatarErrorCode } from './avatar-errors.js'
 import { CatalogClient } from './avatar-catalog.js'
 import { loadManifestChecker } from './avatar-manifest.js'
 import { AvatarService } from './avatar-service.js'
-import { buildZip, engineRoot, entryFor, fixtureDirectory, newCatalogueKey, signedIndex, startCatalogue, vectorPackSpecs, type FakeCatalogue, type TestCatalogueKey } from './avatar-test-support.js'
+import { buildZip, engineRoot, entryFor, entryWithPreview, pngBytes, fixtureDirectory, newCatalogueKey, sha256, signedIndex, startCatalogue, vectorPackSpecs, type FakeCatalogue, type TestCatalogueKey } from './avatar-test-support.js'
 import type { IndexEntry } from './avatar-catalog.js'
 
 const checker = loadManifestChecker(resolve(engineRoot, 'standard/avatar-pack.schema.json'))
-const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40)])
+const png = pngBytes(8, 8, 40)
 
 interface Rig { directory: string; key: TestCatalogueKey; catalogue: FakeCatalogue; service: AvatarService; logs: string[]; publish: (packs: IndexEntry[], sequence: number, archives?: Record<string, Buffer>) => void; make: () => AvatarService; done: () => Promise<void> }
 
@@ -45,7 +45,7 @@ test('lists bundled, installable and unsupported packs after a check', async () 
   try {
     const aether = readFileSync(resolve(fixtureDirectory, 'aether-1.0.0.zip'))
     const archive = night('1.0.0')
-    r.publish([entryFor('night_drive', '1.0.0', archive, { previewFile: 'night.png' }), entryFor('aether', '1.0.0', aether, { kind: 'procedural', painter: 'aether' })], 3, { 'night_drive-1.0.0.zip': archive, 'aether-1.0.0.zip': aether })
+    r.publish([entryWithPreview('night_drive', '1.0.0', archive, png, 'night.png'), entryFor('aether', '1.0.0', aether, { kind: 'procedural', painter: 'aether' })], 3, { 'night_drive-1.0.0.zip': archive, 'aether-1.0.0.zip': aether })
     assert.equal((await r.service.view('pole_position')).packs.map((pack) => pack.id).join(), 'pole_position', 'nothing before the first check')
     await r.service.check()
     const view = await r.service.view('pole_position')
@@ -200,18 +200,27 @@ test('one mutation at a time', async () => {
   } finally { await r.done() }
 })
 
-test('previews come from the pack, else from the catalogue under a size cap, and must be PNGs', async () => {
+test('previews come from the pack, else from the catalogue verified against the signed size and hash', async () => {
   const r = await rig()
   try {
     const archive = night('1.0.0')
-    r.publish([entryFor('night_drive', '1.0.0', archive, { previewFile: 'night.png' }), entryFor('big_one', '1.0.0', archive, { previewFile: 'big.png' }), entryFor('fake_one', '1.0.0', archive, { previewFile: 'fake.png' })], 1, { 'night_drive-1.0.0.zip': archive })
-    r.catalogue.files.set('night.png', png)
-    r.catalogue.files.set('big.png', Buffer.concat([png, Buffer.alloc(300_000)]))
-    r.catalogue.files.set('fake.png', Buffer.from('<html>not an image</html>'))
+    const big = pngBytes(8, 8, 300_000), fake = Buffer.from('<html>not an image</html>'), wide = pngBytes(2049, 8)
+    r.publish([
+      entryWithPreview('night_drive', '1.0.0', archive, png, 'night.png'),
+      { ...entryFor('big_one', '1.0.0', archive), previewFile: 'big.png', previewSize: 256 << 10, previewSha256: sha256(big) },
+      entryWithPreview('fake_one', '1.0.0', archive, fake, 'fake.png'),
+      entryWithPreview('wide_one', '1.0.0', archive, wide, 'wide.png'),
+      { ...entryWithPreview('swap_one', '1.0.0', archive, png, 'swap.png'), previewSha256: sha256(pngBytes(9, 9)) },
+      { ...entryWithPreview('short_one', '1.0.0', archive, png, 'short.png'), previewSize: png.length + 1 },
+    ], 1, { 'night_drive-1.0.0.zip': archive })
+    for (const [name, data] of Object.entries({ 'night.png': png, 'big.png': big, 'fake.png': fake, 'wide.png': wide, 'swap.png': png, 'short.png': png })) r.catalogue.files.set(name, data)
     await r.service.check()
     assert.deepEqual(await r.service.preview('night_drive'), png)
-    assert.equal(await r.service.preview('big_one'), null, 'over 256 KB')
-    assert.equal(await r.service.preview('fake_one'), null, 'not a PNG')
+    assert.equal(await r.service.preview('big_one'), null, 'over 256 KB (the signed size is not honoured while streaming)')
+    assert.equal(await r.service.preview('fake_one'), null, 'not a PNG, even with a matching hash')
+    assert.equal(await r.service.preview('wide_one'), null, 'IHDR width above 2048')
+    assert.equal(await r.service.preview('swap_one'), null, 'bytes that differ from the signed sha256')
+    assert.equal(await r.service.preview('short_one'), null, 'bytes that differ from the signed size')
     assert.equal(await r.service.preview('nothing_here'), null)
     const bundled = await r.service.preview('pole_position')
     assert.ok(bundled && bundled.subarray(1, 4).toString() === 'PNG', 'the bundled pack serves its own preview')
@@ -220,5 +229,54 @@ test('previews come from the pack, else from the catalogue under a size cap, and
     assert.equal(r.catalogue.hits.filter((hit) => hit === 'night.png').length, hits, 'repeated previews are served from memory')
     await r.service.install('night_drive')
     assert.equal((await r.service.preview('night_drive'))!.subarray(1, 4).toString(), 'PNG', 'the installed pack serves its own preview')
+  } finally { await r.done() }
+})
+
+test('an installed preview that differs from the signed one of the same version is not served', async () => {
+  const r = await rig()
+  try {
+    const archive = night('1.0.0')
+    r.publish([entryWithPreview('night_drive', '1.0.0', archive, pngBytes(9, 9), 'night.png')], 1, { 'night_drive-1.0.0.zip': archive })
+    r.catalogue.files.set('night.png', pngBytes(9, 9))
+    await r.service.check()
+    await r.service.install('night_drive')
+    // The pack's own preview.png (pole_position's) is not the 9x9 PNG the index signed: the signed one is served instead.
+    assert.deepEqual(await r.service.preview('night_drive'), pngBytes(9, 9))
+    r.catalogue.files.delete('night.png')
+    assert.equal(await r.make().preview('night_drive'), null, 'with no verified copy anywhere, nothing is served')
+  } finally { await r.done() }
+})
+
+test('concurrent anonymous preview requests share one upstream download', async () => {
+  const r = await rig()
+  try {
+    const archive = night('1.0.0')
+    r.publish([entryWithPreview('night_drive', '1.0.0', archive, png, 'night.png')], 1, { 'night_drive-1.0.0.zip': archive })
+    r.catalogue.files.set('night.png', png)
+    await r.service.check()
+    await new Promise((done) => setTimeout(done, 100)) // let the post-check warm-up finish
+    const fresh = r.make() // no memory of the warm-up: the first request must go upstream
+    const before = r.catalogue.hits.filter((hit) => hit === 'night.png').length
+    const answers = await Promise.all(Array.from({ length: 25 }, () => fresh.preview('night_drive')))
+    assert.ok(answers.every((bytes) => bytes?.equals(png)))
+    assert.equal(r.catalogue.hits.filter((hit) => hit === 'night.png').length - before, 1)
+  } finally { await r.done() }
+})
+
+test('a cached index older than the highest sequence seen is refused and not used by install', async () => {
+  const r = await rig()
+  try {
+    const v1 = night('1.0.0')
+    r.publish([entryFor('night_drive', '1.0.0', v1)], 5, { 'night_drive-1.0.0.zip': v1 })
+    await r.service.check()
+    // A validly signed, older index (sequence 2) replaces the cached one on disk.
+    const older = signedIndex(r.key, [entryFor('night_drive', '1.0.0', v1)], { sequence: 2 })
+    await writeFile(join(r.directory, '.catalog-index.json'), older.bytes)
+    await writeFile(join(r.directory, '.catalog-index.json.sig'), older.signature)
+    const restarted = r.make()
+    assert.equal((await restarted.view('pole_position')).packs.some((pack) => pack.id === 'night_drive'), false, 'the stale index lists nothing')
+    r.catalogue.files.delete('index.json') // the refresh install() falls back to finds no catalogue
+    assert.equal(await code(() => restarted.install('night_drive')), 'http', 'install did not trust the cached index and went to refresh')
+    assert.deepEqual((await readdir(r.directory)).filter((name) => !name.startsWith('.')), [], 'nothing was installed')
   } finally { await r.done() }
 })

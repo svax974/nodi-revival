@@ -3,7 +3,8 @@ import { AvatarError } from './avatar-errors.js'
 import { type CatalogClient, type CatalogIndex, type IndexEntry, type TrustedKey, verifyIndex } from './avatar-catalog.js'
 import { installPack, removePack } from './avatar-install.js'
 import { type PackSummary, validatePack } from './avatar-manifest.js'
-import { isPng, MAX_PREVIEW_BYTES, PackDirectory } from './avatar-pack-dir.js'
+import { PackDirectory } from './avatar-pack-dir.js'
+import { matchesSignedPreview, PREVIEW_LIMITS, PreviewStore } from './avatar-preview.js'
 import type { SchemaChecker } from './avatar-schema.js'
 import { compareVersions } from './avatar-semver.js'
 import { StateFiles } from './avatar-state.js'
@@ -56,7 +57,8 @@ const refusals = new Set(['signature', 'unknown-key', 'rollback', 'schema', 'mal
  */
 export class AvatarService {
   private index: CatalogIndex | null = null
-  private loaded = false
+  /** The one-time load of the cached index; concurrent readers wait for it instead of seeing an empty catalogue. */
+  private indexLoad: Promise<void> | null = null
   private lastError: { code: string; message: string } | null = null
   private busy = false
   private readonly installed: PackDirectory
@@ -77,17 +79,28 @@ export class AvatarService {
     try { return await action() } finally { this.busy = false }
   }
 
-  private readonly previews = new Map<string, Buffer>()
+  private readonly previews = new PreviewStore((entry) => this.options.client.fetchPreview(entry))
 
+  /**
+   * The index kept from an earlier check: signature and structure verified
+   * again, and refused (like a fresh fetch) below the highest sequence ever
+   * seen, so a validly signed older file placed in the state directory is not used.
+   */
   private async cachedIndex(): Promise<CatalogIndex | null> {
-    if (!this.loaded) {
-      this.loaded = true
-      const cached = await this.state.loadIndex()
-      if (cached) {
-        try { this.index = verifyIndex(cached.bytes, cached.signature, this.options.keys) } catch { this.index = null }
-      }
-    }
+    this.indexLoad ??= this.loadCachedIndex()
+    await this.indexLoad
     return this.index
+  }
+
+  private async loadCachedIndex(): Promise<void> {
+    const cached = await this.state.loadIndex()
+    if (!cached) return
+    try {
+      const index = verifyIndex(cached.bytes, cached.signature, this.options.keys)
+      const { highestSequence } = await this.state.read()
+      if (index.sequence < highestSequence) throw new AvatarError('rollback', `${index.sequence} < ${highestSequence}`)
+      this.index = index
+    } catch { this.index = null }
   }
 
   /** The pack shown for an id when both a bundled and an installed copy exist: the higher version, bundled on a tie. */
@@ -149,15 +162,16 @@ export class AvatarService {
       await this.state.write({ highestSequence: Math.max(index.sequence, state.highestSequence), lastCheckAt: (this.options.now?.() ?? new Date()).toISOString() })
       await this.state.saveIndex(bytes, signature)
       this.index = index
-      this.loaded = true
+      this.indexLoad = Promise.resolve()
       this.lastError = null
       this.log(`avatar catalogue accepted: sequence ${index.sequence}, ${index.packs.length} packs`)
+      void this.warmPreviews(index)
       return index
     } catch (error) {
       const failure = error instanceof AvatarError ? error : new AvatarError('io', (error as NodeJS.ErrnoException).code ?? 'state write failed')
       this.lastError = { code: failure.code, message: failure.message }
       if (refusals.has(failure.code)) this.index = null
-      this.loaded = true
+      this.indexLoad = Promise.resolve()
       this.log(`avatar catalogue refused: ${failure.code}`)
       throw failure
     }
@@ -200,26 +214,37 @@ export class AvatarService {
     })
   }
 
-  /** PNG preview of `id`: the installed or bundled pack's own, else the catalogue's (size-capped). */
+  /**
+   * Fills the preview cache right after an accepted check (an authenticated,
+   * user-driven action) so anonymous readers are served from memory instead of
+   * triggering downloads. Best effort, in the background, under the store's limits.
+   */
+  private async warmPreviews(index: CatalogIndex): Promise<void> {
+    try {
+      const { bundled, installed } = await this.packs()
+      const wanted = index.packs.filter((entry) => entry.previewFile && !bundled.has(entry.id) && !installed.has(entry.id))
+      await Promise.all(wanted.slice(0, PREVIEW_LIMITS.cacheEntries).map((entry) => this.previews.get(entry)))
+    } catch { /* a missed warm-up only means a later download */ }
+  }
+
+  /**
+   * PNG preview of `id`. The installed or bundled pack's own file is served when
+   * it matches the signed index entry of the same version (or when the index
+   * knows nothing to compare it with: it is then still a size-capped PNG whose
+   * IHDR was read); otherwise the catalogue's, which is verified against the
+   * signed size and sha256 before it is cached or served.
+   */
   async preview(id: string): Promise<Buffer | null> {
     const { bundled, installed } = await this.packs()
     const local = this.effective(bundled.get(id), installed.get(id))
+    const entry = (await this.cachedIndex())?.packs.find((candidate) => candidate.id === id)
     if (local) {
       const owner = local === installed.get(id) ? this.installed : this.bundled
       const bytes = await owner.preview(local)
-      if (bytes) return bytes
+      const signed = entry?.previewSha256 !== undefined && entry.version === local.version
+      if (bytes && (!signed || matchesSignedPreview(bytes, entry))) return bytes
     }
-    const entry = (await this.cachedIndex())?.packs.find((candidate) => candidate.id === id)
     if (!entry?.previewFile) return null
-    const key = `${entry.id}@${entry.version}:${entry.previewFile}`
-    const memo = this.previews.get(key)
-    if (memo) return memo
-    try {
-      const bytes = await this.options.client.fetchPreview(entry)
-      if (bytes.length > MAX_PREVIEW_BYTES || !isPng(bytes)) return null
-      if (this.previews.size >= 32) this.previews.clear()
-      this.previews.set(key, bytes)
-      return bytes
-    } catch { return null }
+    return this.previews.get(entry)
   }
 }

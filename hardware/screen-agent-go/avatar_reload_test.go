@@ -258,3 +258,44 @@ func loadNightDrive(t *testing.T) *avatar.Pack {
 	}
 	return pack
 }
+
+// swapManifest replaces night_drive's avatar.json with whatever replace makes
+// of its path, and makes the change visible to the tracker's fingerprint.
+func swapManifest(t *testing.T, dir string, replace func(manifest string)) {
+	t.Helper()
+	manifest := filepath.Join(dir, "night_drive", "avatar.json")
+	if err := os.Remove(manifest); err != nil {
+		t.Fatal(err)
+	}
+	replace(manifest)
+	later := time.Now().Add(2 * time.Second)
+	_ = os.Chtimes(filepath.Join(dir, "night_drive"), later, later)
+}
+
+func TestTrackerKeepsThePackWhenTheManifestBecomesASymlink(t *testing.T) {
+	dir := t.TempDir()
+	writeNightDrive(t, dir, "1.0.0")
+	var logs []string
+	tracker := newAvatarTracker(dir, "pole_position", avatar.Default(), func(format string, args ...any) {
+		logs = append(logs, fmt.Sprintf(format, args...))
+	})
+	pack, changed := tracker.Refresh("night_drive")
+	if !changed {
+		t.Fatal("install not picked up")
+	}
+	target := filepath.Join(t.TempDir(), "other.json")
+	if err := os.WriteFile(target, []byte(`{"schemaVersion": 1}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	swapManifest(t, dir, func(manifest string) {
+		if err := os.Symlink(target, manifest); err != nil {
+			t.Skipf("no symlinks: %v", err)
+		}
+	})
+	if _, changed := tracker.Refresh("night_drive"); changed || tracker.current != pack {
+		t.Fatal("a symlinked manifest must leave the pack on screen untouched")
+	}
+	if len(logs) != 1 || !strings.Contains(logs[0], "not usable") {
+		t.Fatalf("expected one log line, got %v", logs)
+	}
+}

@@ -43,12 +43,14 @@ root, no directory entries). Limits: ≤ 64 entries, ≤ 2 MiB archive, ≤ 4 Mi
 { "schemaVersion": 1, "sequence": 12, "keyId": "key-1", "generatedAt": "2026-12-16T08:28:29Z",
   "packs": [ { "id": "aether", "name": "Aether", "version": "1.0.0", "kind": "procedural",
                "painter": "aether", "description": "…", "file": "aether-1.0.0.zip",
-               "size": 455, "sha256": "…", "previewFile": "pole-1.0.0.png" } ] }
+               "size": 455, "sha256": "…", "previewFile": "pole-1.0.0.png",
+               "previewSize": 1203, "previewSha256": "…" } ] }
 ```
 
 `index.json.sig` = base64 Ed25519 signature of the exact bytes of `index.json`. `painter` only for
-`procedural`; `previewFile` only when the pack has a preview. `file` and `previewFile` are names
-relative to the index's own location.
+`procedural`; `previewFile`, `previewSize` and `previewSha256` come together, only when the pack has a
+preview (a PNG of at most 256 KB and 2048×2048 px, checked by the publisher). `file` and `previewFile`
+are names relative to the index's own location.
 
 ## 4. What a client does
 
@@ -57,7 +59,11 @@ relative to the index's own location.
    a list, so a key can rotate with an app update). **Any failure — unknown key, bad signature, unknown
    `schemaVersion` — refuses the whole catalogue; nothing is listed from it.**
 2. Refuse a `sequence` lower than the highest already seen (downgrade protection); remember the
-   highest.
+   highest. A cached copy of the index is trusted only after the same signature **and** sequence
+   checks.
+2b. A preview is fetched only with its `previewSize`/`previewSha256` from the signed index: check both
+   (size while streaming) **before** decoding, read the PNG dimensions and refuse above 2048 px on a
+   side, and decode at display size. An unsigned preview is never displayed.
 3. List the packs the app can render: `vector` packs whose manifest `schemaVersion` it supports;
    `procedural` packs whose `painter` it knows. Others show "needs a newer app" or are hidden.
 4. **Install** = download `file`; check `size` and `sha256` against the index; open the archive
@@ -67,7 +73,9 @@ relative to the index's own location.
 5. **Update check** = same index, an entry whose `version` is greater (semantic order) than the
    installed one. Installing an older or equal version over a newer one is refused. Removing an
    installed pack returns to the bundled one of the same id, if any.
-6. Never auto-install: listing and update checks run on a user action or at most daily; an
+6. One install at a time per application; leftover temporary directories are swept only when older
+   than 10 minutes.
+7. Never auto-install: listing and update checks run on a user action or at most daily; an
    install or update is always a user action.
 
 ## 5. Install rules for an archive

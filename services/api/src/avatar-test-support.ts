@@ -76,6 +76,21 @@ export function vectorPackSpecs(id: string, version: string): ZipSpec[] {
   })
 }
 
+/** A minimal PNG: signature, a well-formed IHDR declaring `width` x `height`, then `padding` filler bytes. Not decodable, which is all the API reads. */
+export function pngBytes(width = 8, height = 8, padding = 0): Buffer {
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(width, 0); header.writeUInt32BE(height, 4); header.writeUInt8(8, 8); header.writeUInt8(6, 9)
+  const type = Buffer.from('IHDR')
+  const length = Buffer.alloc(4); length.writeUInt32BE(13)
+  const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(Buffer.concat([type, header])))
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), length, type, header, crc, Buffer.alloc(padding, 1)])
+}
+
+/** An index entry whose three signed preview fields describe `png`. */
+export function entryWithPreview(id: string, version: string, archive: Buffer, png: Buffer, previewFile = `${id}-${version}.png`): IndexEntry {
+  return entryFor(id, version, archive, { previewFile, previewSize: png.length, previewSha256: sha256(png) })
+}
+
 export function sha256(bytes: Buffer): string { return createHash('sha256').update(bytes).digest('hex') }
 
 export interface TestCatalogueKey { keyId: string; privateKey: KeyObject; trusted: TrustedKey }

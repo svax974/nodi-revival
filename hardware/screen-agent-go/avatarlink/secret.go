@@ -52,8 +52,14 @@ func LoadSecret(path string, warn func(format string, args ...any)) ([]byte, err
 	return []byte(text), nil
 }
 
+// cgnat is 100.64.0.0/10, the shared address space VPNs such as Tailscale use.
+var cgnat = netip.MustParsePrefix("100.64.0.0/10")
+
 // CheckListen validates the listening address: an explicit IP literal and a
-// port, never a wildcard (0.0.0.0, ::, empty host) nor a host name.
+// port, on a private network. Accepted after Unmap: loopback, RFC 1918 or
+// unique-local (IsPrivate), link-local unicast and 100.64.0.0/10. A wildcard
+// (0.0.0.0, ::, empty host), a host name and any public address are refused
+// (docs/AVATAR_LINK.md, section 1).
 func CheckListen(listen string) error {
 	host, port, err := net.SplitHostPort(listen)
 	if err != nil {
@@ -66,11 +72,22 @@ func CheckListen(listen string) error {
 	if err != nil {
 		return fmt.Errorf("listen host %q must be an IP address", host)
 	}
-	if addr.Unmap().IsUnspecified() {
+	addr = addr.Unmap()
+	if addr.IsUnspecified() {
 		return fmt.Errorf("listen host %q is a wildcard address, refused", host)
+	}
+	if !isPrivateNetwork(addr) {
+		return fmt.Errorf("listen host %q is not on a private network (loopback, private, link-local or 100.64.0.0/10), refused", host)
 	}
 	if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
 		return fmt.Errorf("listen port %q must be 1 to 65535", port)
 	}
 	return nil
+}
+
+// isPrivateNetwork reports whether an unmapped address is never routed on the
+// public Internet. A zone ("fe80::1%en0") does not change the class.
+func isPrivateNetwork(addr netip.Addr) bool {
+	addr = addr.WithZone("")
+	return addr.IsLoopback() || addr.IsPrivate() || addr.IsLinkLocalUnicast() || cgnat.Contains(addr)
 }

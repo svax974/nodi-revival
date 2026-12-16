@@ -43,6 +43,7 @@ type Handler struct {
 	updates chan<- Update
 	now     func() time.Time
 	limiter *limiter
+	replay  *replayGuard
 }
 
 // NewHandler builds the handler. live reports whether the avatar is currently
@@ -52,6 +53,7 @@ func NewHandler(secret []byte, info Info, live func() bool, updates chan<- Updat
 	h := &Handler{secret: secret, live: live, updates: updates, now: time.Now}
 	h.SetInfo(info)
 	h.limiter = newLimiter(h.now())
+	h.replay = newReplayGuard()
 	return h
 }
 
@@ -65,7 +67,7 @@ func (h *Handler) SetInfo(info Info) {
 }
 
 // ServeHTTP answers 401 with no body and no detail on any authentication
-// failure, whatever the method and path. Only an authenticated request learns
+// failure (including a replayed message), whatever the method and path. Only an authenticated request learns
 // anything else. The body size is checked first: it reveals only the public limit.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBodyBytes))
@@ -78,11 +80,18 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		empty(w, http.StatusBadRequest)
 		return
 	}
-	if !verify(h.secret, h.now(), r.Header.Get(HeaderTime), r.Header.Get(HeaderSignature), r.Method, r.URL.Path, body) {
+	now := h.now()
+	key, ok := verify(h.secret, now, r.Header.Get(HeaderTime), r.Header.Get(HeaderSignature), r.Method, r.URL.Path, body)
+	// A replay is refused before the rate limit so a captured message cannot
+	// drain the shared bucket: only first-seen authenticated requests count.
+	if !ok || !h.replay.admit(key, now) {
 		empty(w, http.StatusUnauthorized)
 		return
 	}
-	if !h.limiter.allow(h.now()) {
+	if !h.limiter.allow(now) {
+		// Nothing was processed and no token spent: the client may resend
+		// the very same message.
+		h.replay.forget(key)
 		empty(w, http.StatusTooManyRequests)
 		return
 	}

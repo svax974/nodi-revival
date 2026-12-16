@@ -1,8 +1,8 @@
 {
   "generatedBy": "tools/sync_apps.py (avatar-packs)",
   "files": {
-    "docs/AVATAR_CATALOG.md": "da7dc32d73bd0d3110492398589543bc9fe770f60702f6880d9e9f27f01cb6d3",
-    "docs/AVATAR_LINK.md": "94f6087ee20f21f98602d14d2f7d5b2fd9e5416c915cf79369e4b198895d1751",
+    "docs/AVATAR_CATALOG.md": "6cc0be3562733f4bd0a35ca30772b22f84d6056d0866993fed884bfb453e5f18",
+    "docs/AVATAR_LINK.md": "86fb4d7d6197c21f0e3536dd43b79d645d606a24cab1fd089ce819e5c7be3dc7",
     "docs/AVATAR_STANDARD.md": "df1ff62712a696bf3137574795918ba4d6be480d3c09236427816a5877d962fd",
     "hardware/screen-agent-go/avatar/packs/pole_position/avatar.json": "51c6fbcfb5790510ad71c1a4185881d074db24cc1cbe8c4c573ea00359520de5",
     "hardware/screen-agent-go/avatar/packs/pole_position/parts/brows.json": "f33c037eec0de6ba0e6a39be39656afa160c25cc60c9bbfbf988819fdbbbcb6c",
@@ -11,7 +11,7 @@
     "hardware/screen-agent-go/avatar/packs/pole_position/parts/nose.json": "3a0bc21dfa89d103920b0806b87f686ada27e078babff1508e3bb841318a991f",
     "hardware/screen-agent-go/avatar/packs/pole_position/preview.png": "adf76b754899a4e32ca3a283010695a2dde48922d1c7ac2eff5c1c5f5f056a5d",
     "hardware/screen-agent-go/avatar/standard/avatar-pack.schema.json": "e565e8f1f84c9294f66a187ec05d13f7703e82000ea7a86a27926114671d6996",
-    "hardware/screen-agent-go/avatar/standard/conformance.json": "e96f928f362a6c587455b8614b7b4e692925afe9ab86a3648d6d58ecd03c22d5",
+    "hardware/screen-agent-go/avatar/standard/conformance.json": "63abe2a148ccfa7302aa1a4590d094bad2048b9f808af6acee024eb2405c2966",
     "hardware/screen-agent-go/avatar/standard/trusted-keys.json": "261e901fd0116765e401ad251996a24e0eb804c0e833ec9dd88f6d000043c94a"
   }
 }
