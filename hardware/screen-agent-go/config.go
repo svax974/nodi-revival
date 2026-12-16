@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"nodi/screen-agent-go/avatar"
+	"nodi/screen-agent-go/avatarlink"
 )
 
 // Config mirrors hardware/screen-agent/config.example.json so both agents can
@@ -27,6 +28,9 @@ type Config struct {
 	PollSeconds       int    `json:"pollSeconds"`
 	Avatar            string `json:"avatar"`
 	AvatarDir         string `json:"avatarDir"`
+	// AvatarLink enables the signed LAN endpoint that drives the face page
+	// (docs/AVATAR_LINK.md). Nil, the default, opens no socket.
+	AvatarLink *avatarlink.Config `json:"avatarLink"`
 }
 
 func defaultConfig() Config {

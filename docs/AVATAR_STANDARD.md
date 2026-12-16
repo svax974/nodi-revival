@@ -1,4 +1,4 @@
-<!-- GENERATED COPY. Canonical file: docs-project/ui/AVATAR_STANDARD.md in the AICompanion repository. Do not edit here; run tools/sync_avatar_standard.py. -->
+<!-- GENERATED COPY. Canonical file: docs/AVATAR_STANDARD.md in the avatar-packs repository. Do not edit here; run tools/sync_apps.py there. -->
 
 # Avatar Pack standard (v1)
 
@@ -9,11 +9,11 @@ read the same packs.
 
 Last verified against source: 2026-12-16.
 
-> **This file is the canonical copy.** `nodi-revival` embeds a stamped copy
-> (`docs/AVATAR_STANDARD.md`) written by `tools/sync_avatar_standard.py`; never edit
-> that copy. Machine-readable parts live next to the packs in
-> `the_ai_team/assets/avatars/`: `avatar-pack.schema.json` (shape) and
-> `conformance.json` (behaviour vectors every renderer must reproduce).
+> **This file is the canonical copy** (repository `avatar-packs`). AICompanion and
+> `nodi-revival` embed stamped copies written by `tools/sync_apps.py`; never edit a copy.
+> Machine-readable parts live next to the packs in `avatars/`: `avatar-pack.schema.json`
+> (shape) and `conformance.json` (behaviour vectors every renderer must reproduce).
+> Publishing, listing, installing and updating packs: `docs/AVATAR_CATALOG.md`.
 
 ## 1. Layout of a pack
 
@@ -35,6 +35,7 @@ and never contain `..`. Limits: a manifest ≤ 16 KiB, a part file ≤ 64 KiB, a
 | Field | Req. | Meaning |
 |---|---|---|
 | `schemaVersion` | yes | `1`. A host refuses a larger value and falls back to its default pack. |
+| `version` | no (yes to be published) | Semantic version of the pack (`1.0.0`); update checks compare it. |
 | `id`, `name`, `description` | yes / yes / no | Identity. `name` is what the theme picker shows (≤ 40 chars). |
 | `license` | yes | Free text: who may use the artwork and how. |
 | `kind` | yes | `vector` or `procedural` (§3). `sprites` is reserved, not defined. |
@@ -43,6 +44,7 @@ and never contain `..`. Limits: a manifest ≤ 16 KiB, a part file ≤ 64 KiB, a
 | `procedural` | kind `procedural` | `{ "painter": "<id>" }`: a painter built into the host. |
 | `reactions` | no, `vector` only | State and mood → expression (§5). |
 | `sounds` | no | Slot → file (§7). |
+| `accent` | no | A brief animation played now and then while the avatar rests (§5a). |
 | `preview` | no | Path of a PNG. |
 
 Unknown fields are refused by the schema; hosts ignore them when loading (forward
@@ -132,6 +134,30 @@ phoneme cues may use those instead): ≤ 0.04 `rest`, ≤ 0.18 `closed`, ≤ 0.3
 ≤ 0.62 `round`, above `open`; negative values count as 0. In any other state the mouth
 is `rest`. `conformance.json` pins these cut-offs and sample resolutions.
 
+## 5a. Accents (a brief animation at rest)
+
+An accent is the small sign of life an idle avatar makes now and then: a blink, a ripple,
+a glint. **Optional** — a pack without `accent` stays perfectly still. `accent.everyMs`
+= `[min, max]` (1500–60000 ms, min ≤ max): the pause before the next accent is drawn
+at random in that range, restarted after each one.
+
+- **`vector`**: `frames` (1–8) = `{ "ms": 30–500, "variants": { "<partId>": "<variant>" } }`.
+  Each frame replaces, for its duration, the named parts' variant with another one (an
+  expression id of the pack, or `default`) while everything else stays as is; then the
+  avatar returns to normal. Total ≤ 1000 ms. A blink = `eyes → serene` (closed lids) for
+  ~120 ms. A frame whose variant equals the current one changes nothing.
+- **`procedural`**: `effect` is one of three host-drawn overlays, the same for every
+  painter: `ripple` (one ring that expands and fades), `flare` (a brief rise of the glow),
+  `sweep` (a bright band crossing the avatar left to right); `durationMs` 100–1000
+  (default 700). The pack does not draw anything itself.
+
+Rules every host follows: accents run **only while the state is `idle` or `listening`**
+and the avatar is visible; never when reduced motion is requested; one at a time; and
+the cost stays bounded — frames are drawn only while an accent runs, a timer (not a
+permanent ticker) schedules the next one, so a resting avatar costs no frames between
+accents. The speaking mouth, an expression change or any other state cancels the
+running accent at once.
+
 ## 6. Theme palette
 
 `theme` colours the whole host UI while the pack is selected (Material colour scheme in
@@ -142,27 +168,41 @@ AICompanion; the NOD-I ignores it): `background`, `surface`, `primary`, `seconda
 
 ## 7. Sounds
 
-Slots `wake`, `ack`, `thinking`, `speakStart`, `speakEnd`, `error` map to a mono 16-bit
-WAV or Ogg Vorbis file ≤ 200 KB and ≤ 2 s. **Reserved**: loaders validate the paths and
-sizes; no host plays them yet. An absent slot means silence, never a fallback sound.
+Slots map to a mono 16-bit PCM WAV file ≤ 200 KB and ≤ 2 s (Ogg Vorbis is reserved: no host decodes it yet), one per host event:
+
+| Slot | Event |
+|---|---|
+| `wake` | the companion starts listening (wake word, button) |
+| `ack` | the user's request was understood and accepted |
+| `thinking` | the reply starts being prepared (played once, never looped) |
+| `speakStart` / `speakEnd` | the companion's voice starts / ends |
+| `error` | the companion enters the `error` state |
+
+A present slot **replaces** the host's own sound for that event; an absent slot leaves the
+host's behaviour for that event exactly as it is (its own sound, or none). Sounds play
+through the host's existing sound engine (never a second one), one at a time, and a sound
+never delays or blocks speech nor the microphone path. A host without audio (the NOD-I)
+ignores the slots.
 
 ## 8. Who implements what, where
 
 | Host | Discovery | Renderer | Procedural |
 |---|---|---|---|
-| AICompanion | bundled `the_ai_team/assets/avatars/<id>/avatar.json` (listed through the asset manifest) | `lib/avatar/` (registry, loader, vector painter, `AvatarView`) | painters in `lib/presentation/chat/widgets/` |
-| NOD-I | embedded packs, plus a directory given by the agent configuration | `hardware/screen-agent-go/avatar/` | not supported (falls back) |
+| AICompanion | bundled `the_ai_team/assets/avatars/<id>/avatar.json` (listed through the asset manifest) plus installed packs (`docs/AVATAR_CATALOG.md` §6) | `lib/avatar/` (registry, loader, vector painter, `AvatarView`) | painters in `lib/presentation/chat/widgets/` |
+| NOD-I | embedded packs, plus the directory given by the agent configuration (filled by the catalogue install) | `hardware/screen-agent-go/avatar/` | not supported (falls back) |
 
 `AppSettings.activeTheme` holds a pack id. Unknown id → the host's default pack.
 
 ## 9. Adding an avatar
 
-1. Create `the_ai_team/assets/avatars/<id>/avatar.json` (+ parts, sounds).
-2. List the pack's folders in `the_ai_team/pubspec.yaml` (`assets:` is not recursive).
-3. Run the loader tests (`test/avatar/`): schema shape, cross-references, contrast,
-   conformance.
-4. If `kind` is `vector`: `tools/sync_avatar_standard.py <path-to-nodi-revival>` copies
-   it to the NOD-I; `--check` fails when the copy is stale.
+1. In the `avatar-packs` repository create `avatars/<id>/avatar.json` (+ parts, sounds) with a
+   `version`; `python3 tools/publish.py` validates it against the schema.
+2. Run the host tests (AICompanion `test/avatar/`, nodi-revival `go test ./...`) after syncing:
+   `python3 tools/sync_apps.py --aicompanion <checkout> --nodi <checkout>`.
+3. AICompanion lists the pack folders in `the_ai_team/pubspec.yaml` (`assets:` is not recursive)
+   for every bundled pack.
+4. To distribute it through the catalogue add its id to `publish.json` `public`; otherwise it
+   stays private to the repository and the apps that bundle it.
 
 ## 10. Licensing
 
@@ -172,6 +212,5 @@ question for packs shipped in a public build in `docs-project/avant-ouverture-pu
 
 ## 11. Not covered (on purpose)
 
-Sprite sheets and bitmap parts (`kind: "sprites"`), per-viseme timing files, user-installed
-packs on AICompanion (the loader takes a bundle today; the format already allows a
-directory), blink/idle micro-animation, sound playback.
+Sprite sheets and bitmap parts (`kind: "sprites"`), per-viseme timing files, accents
+that react to something other than the clock.

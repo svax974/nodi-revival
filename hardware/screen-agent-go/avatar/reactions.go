@@ -1,5 +1,7 @@
 package avatar
 
+import "slices"
+
 // State is what the companion is doing; Mood is how it feels. Both come from
 // the host (standard, section 5).
 type State string
@@ -50,4 +52,21 @@ func VisemeForAmplitude(a float64) Viseme {
 		return Round
 	}
 	return Open
+}
+
+// ParseState returns the state named s, and false when s is not one of the
+// five states of the standard.
+func ParseState(s string) (State, bool) {
+	return State(s), slices.Contains(stateNames, s)
+}
+
+// ParseMood returns the mood named s: neutral or one of the seven others.
+func ParseMood(s string) (Mood, bool) {
+	return Mood(s), s == string(MoodNeutral) || slices.Contains(moodNames, s)
+}
+
+// ParseViseme returns the mouth pose named s, rest included.
+func ParseViseme(s string) (Viseme, bool) {
+	v := Viseme(s)
+	return v, v == Rest || isViseme(v)
 }

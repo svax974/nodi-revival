@@ -29,6 +29,13 @@ Le MVP ne gère ni seed ni clé privée et lance Bitcoin Core avec
   en écriture. Son jeton autorise uniquement `GET` et `PATCH` sur
   `/api/settings` par le proxy local. Le proxy Web efface les en-têtes
   réservés à l’écran ;
+- le lien avatar de l’agent Go ([protocole](AVATAR_LINK.md)) est désactivé par
+  défaut : sans `avatarLink` dans `screen.json`, aucun port n’est ouvert. Activé,
+  il écoute une adresse explicite du réseau local (jamais un joker), exige une
+  signature HMAC-SHA256 avec horodatage sur chaque requête et ne transporte que
+  trois énumérations (état, humeur, pose de bouche), jamais de contenu. Il ne
+  doit jamais être redirigé vers Internet ; le secret et les signatures ne sont
+  jamais journalisés ;
 - chaque service a une limite mémoire, un plafond de processus
   (`pids_limit`) et des journaux plafonnés (10 Mo × 3) pour qu’un journal
   bavard ne remplisse pas l’eMMC ni ne provoque un OOM global ;

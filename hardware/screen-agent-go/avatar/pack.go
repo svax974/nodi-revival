@@ -65,6 +65,7 @@ type Pack struct {
 	parts             []part
 	mouthTop          int
 	reactions         reactions
+	accentAnim        *Accent
 }
 
 type reactions struct {

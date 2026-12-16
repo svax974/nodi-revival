@@ -4,65 +4,18 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"flag"
-	"fmt"
 	"image"
-	"image/png"
 	"log"
+	"math/rand/v2"
 	"net/http"
 	"os"
 	"os/signal"
-	"path/filepath"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"nodi/screen-agent-go/avatar"
 )
-
-func fetch(client *http.Client, apiURL, fixture string) (Payload, error) {
-	var payload Payload
-	if fixture != "" {
-		data, err := os.ReadFile(fixture)
-		if err != nil {
-			return payload, err
-		}
-		return payload, json.Unmarshal(data, &payload)
-	}
-	response, err := client.Get(apiURL)
-	if err != nil {
-		return payload, err
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return payload, fmt.Errorf("HTTP %d", response.StatusCode)
-	}
-	return payload, json.NewDecoder(response.Body).Decode(&payload)
-}
-
-// stableKey ignores generatedAt so an unchanged screen does not redraw the
-// panel (and rewrite the SPI bus) on every poll.
-func stableKey(payload Payload) [32]byte {
-	payload.GeneratedAt = ""
-	data, _ := json.Marshal(payload)
-	return sha256.Sum256(data)
-}
-
-func savePNG(path string, img *image.RGBA) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	file, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-	return png.Encode(file, img)
-}
-
-type screenOutput interface {
-	Show(*image.RGBA) error
-	Backlight(bool) error
-	Close() error
-}
 
 func main() {
 	configPath := flag.String("config", "config.example.json", "path to screen.json")
@@ -166,6 +119,15 @@ func main() {
 	}
 	ui := newUI(time.Now())
 	ui.useAvatar(pack)
+	live := newLiveFace(pack)
+	var linkLive atomic.Bool
+	live.onChange = linkLive.Store
+	linkUpdates, stopLink := startAvatarLink(config, pack, linkLive.Load)
+	defer stopLink()
+	scene := newFaceScene(pack, live, rand.Int64N)
+	defer scene.accentTimer.Stop()
+	var liveTimer timerSlot
+	defer liveTimer.Stop()
 	var payload Payload
 	var imageBuffer *image.RGBA
 	havePayload, pending, initialized := false, false, false
@@ -196,14 +158,15 @@ func main() {
 			mouthTimer.Stop()
 		}
 	}()
-	type faceFrame struct {
-		expression int
-		mouth      avatar.Viseme
+	wake := func() {
+		haveFrame = false
+		scene.invalidate()
+		if err := display.Backlight(true); err != nil {
+			log.Printf("backlight: %v", err)
+		}
 	}
-	var lastFace faceFrame
-	faceVisible := false
 	draw := func() {
-		if touch && ui.Page == pageFace && !ui.Sleeping {
+		if (touch || live.live) && ui.Page == pageFace && !ui.Sleeping {
 			pose := avatar.Rest
 			mouthTick = nil
 			if !ui.SpeechStarted.IsZero() {
@@ -219,25 +182,21 @@ func main() {
 				} else {
 					ui.SpeechStarted = time.Time{}
 				}
-			}
-			frame := faceFrame{ui.Expression, pose}
-			if faceVisible && frame == lastFace {
-				return
-			}
-			imageBuffer = pack.Render(imageBuffer, frame.expression, frame.mouth)
-			if err := display.Show(imageBuffer); err != nil {
-				log.Printf("display: %v", err)
 			} else {
-				lastFace, faceVisible, haveFrame = frame, true, false
+				pose = live.Pose()
+			}
+			var drew bool
+			if imageBuffer, drew = scene.show(&ui, pose, time.Now(), display, imageBuffer); drew {
+				haveFrame = false
 			}
 			return
 		}
+		scene.hide(&ui, time.Now())
 		if mouthTick != nil {
 			mouthTimer.Stop()
 			mouthTick = nil
 		}
 		ui.SpeechStarted = time.Time{}
-		faceVisible = false
 		if ui.Sleeping || (!havePayload && (!touch || ui.Page != pageSettings)) {
 			return
 		}
@@ -305,11 +264,7 @@ func main() {
 			wasSleeping := ui.Sleeping
 			patch := ui.gesture(g, time.Now())
 			if wasSleeping && !ui.Sleeping {
-				haveFrame = false
-				faceVisible = false
-				if err := display.Backlight(true); err != nil {
-					log.Printf("backlight: %v", err)
-				}
+				wake()
 			}
 			if patch != nil && !pending {
 				ui.Saving = true
@@ -317,6 +272,21 @@ func main() {
 			}
 			draw()
 		case <-mouthTick:
+			draw()
+		case update := <-linkUpdates:
+			now := time.Now()
+			if live.Apply(&ui, update, now) {
+				wake()
+			}
+			liveTimer.SetAt(live.Deadline(), now)
+			draw()
+		case <-liveTimer.C:
+			now := time.Now()
+			live.Expire(&ui, now)
+			liveTimer.SetAt(live.Deadline(), now)
+			draw()
+		case <-scene.accentTimer.C:
+			scene.advance(time.Now())
 			draw()
 		case <-touchReady:
 			touchActive = touch

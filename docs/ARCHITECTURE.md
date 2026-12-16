@@ -50,6 +50,9 @@ shared:
 - The API never mounts `/var/run/docker.sock`.
 - The screen agent reads status and writes pixels. With an opt-in touchscreen
   and a scoped token it also reads and updates the three device settings.
+- The Go screen agent opens no listening socket by default. The opt-in avatar
+  link (`avatarLink`, `docs/AVATAR_LINK.md`) binds one explicit LAN address,
+  requires a signed request and accepts only avatar state, mood and mouth pose.
 - The miner is a separate, opt-in process with CPU/thread and thermal limits.
 - Community manifests are data. Approval permits packaging review, not direct
   execution from an arbitrary URL.
@@ -66,7 +69,7 @@ shared:
 | `infrastructure/bitcoin` | reproducible Bitcoin Core image |
 | `infrastructure/lottery-miner` | reproducible cpuminer image and safety wrapper |
 | `hardware/screen-agent` | ST7789 320×240 rendering and preview mode (Python, legacy) |
-| `hardware/screen-agent-go` | same panel and payload in Go: static ARM64 binary, no numpy |
+| `hardware/screen-agent-go` | same panel and payload in Go: static ARM64 binary, no numpy; `avatar/` renders Avatar Packs, `avatarlink/` is the opt-in signed LAN endpoint driving the face |
 
 ## Persistence
 

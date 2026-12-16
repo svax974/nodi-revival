@@ -2,33 +2,137 @@
   "schemaVersion": 1,
   "about": "Shared conformance vectors for Avatar Pack v1. Every renderer (Dart, Go) must reproduce them. Normative rules: docs-project/ui/AVATAR_STANDARD.md sections 'Resolving an expression' and 'Mouth from amplitude'.",
   "amplitudeToViseme": [
-    { "amplitude": 0.0, "viseme": "rest" },
-    { "amplitude": 0.04, "viseme": "rest" },
-    { "amplitude": 0.041, "viseme": "closed" },
-    { "amplitude": 0.18, "viseme": "closed" },
-    { "amplitude": 0.181, "viseme": "wide" },
-    { "amplitude": 0.38, "viseme": "wide" },
-    { "amplitude": 0.381, "viseme": "round" },
-    { "amplitude": 0.62, "viseme": "round" },
-    { "amplitude": 0.621, "viseme": "open" },
-    { "amplitude": 1.0, "viseme": "open" },
-    { "amplitude": 7.0, "viseme": "open" },
-    { "amplitude": -1.0, "viseme": "rest" }
+    {
+      "amplitude": 0.0,
+      "viseme": "rest"
+    },
+    {
+      "amplitude": 0.04,
+      "viseme": "rest"
+    },
+    {
+      "amplitude": 0.041,
+      "viseme": "closed"
+    },
+    {
+      "amplitude": 0.18,
+      "viseme": "closed"
+    },
+    {
+      "amplitude": 0.181,
+      "viseme": "wide"
+    },
+    {
+      "amplitude": 0.38,
+      "viseme": "wide"
+    },
+    {
+      "amplitude": 0.381,
+      "viseme": "round"
+    },
+    {
+      "amplitude": 0.62,
+      "viseme": "round"
+    },
+    {
+      "amplitude": 0.621,
+      "viseme": "open"
+    },
+    {
+      "amplitude": 1.0,
+      "viseme": "open"
+    },
+    {
+      "amplitude": 7.0,
+      "viseme": "open"
+    },
+    {
+      "amplitude": -1.0,
+      "viseme": "rest"
+    }
   ],
   "expressionResolution": {
     "pole_position": [
-      { "state": "idle", "mood": "neutral", "expression": "neutral" },
-      { "state": "listening", "mood": "neutral", "expression": "neutral" },
-      { "state": "thinking", "mood": "neutral", "expression": "serene" },
-      { "state": "speaking", "mood": "neutral", "expression": "neutral" },
-      { "state": "error", "mood": "neutral", "expression": "reference" },
-      { "state": "idle", "mood": "happy", "expression": "happy" },
-      { "state": "thinking", "mood": "happy", "expression": "happy" },
-      { "state": "speaking", "mood": "angry", "expression": "angry" },
-      { "state": "speaking", "mood": "sad", "expression": "reference" },
-      { "state": "idle", "mood": "focused", "expression": "annoyed" },
-      { "state": "error", "mood": "happy", "expression": "reference" },
-      { "state": "idle", "mood": "serene", "expression": "serene" }
+      {
+        "state": "idle",
+        "mood": "neutral",
+        "expression": "neutral"
+      },
+      {
+        "state": "listening",
+        "mood": "neutral",
+        "expression": "neutral"
+      },
+      {
+        "state": "thinking",
+        "mood": "neutral",
+        "expression": "serene"
+      },
+      {
+        "state": "speaking",
+        "mood": "neutral",
+        "expression": "neutral"
+      },
+      {
+        "state": "error",
+        "mood": "neutral",
+        "expression": "reference"
+      },
+      {
+        "state": "idle",
+        "mood": "happy",
+        "expression": "happy"
+      },
+      {
+        "state": "thinking",
+        "mood": "happy",
+        "expression": "happy"
+      },
+      {
+        "state": "speaking",
+        "mood": "angry",
+        "expression": "angry"
+      },
+      {
+        "state": "speaking",
+        "mood": "sad",
+        "expression": "reference"
+      },
+      {
+        "state": "idle",
+        "mood": "focused",
+        "expression": "annoyed"
+      },
+      {
+        "state": "error",
+        "mood": "happy",
+        "expression": "reference"
+      },
+      {
+        "state": "idle",
+        "mood": "serene",
+        "expression": "serene"
+      }
+    ]
+  },
+  "linkSignature": {
+    "secretText": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "keyIsTextBytes": true,
+    "vectors": [
+      {
+        "time": "1765900000",
+        "method": "POST",
+        "path": "/avatar/state",
+        "body": "{\"v\":1,\"state\":\"speaking\",\"mood\":\"happy\",\"viseme\":\"open\"}",
+        "signature": "4d0f109dd4ec577635789a5ad49039c781c0b59fffc6e059546142db2cb878a4"
+      },
+      {
+        "time": "1765900000",
+        "method": "GET",
+        "path": "/avatar/info",
+        "body": "",
+        "signature": "f3cfe3c171cddfdd17b85691a71602b0850912cc25723b00833ee32b782c6923"
+      }
     ]
   }
 }

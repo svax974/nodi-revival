@@ -32,6 +32,11 @@ func buildVector(fsys fs.FS, dir string, m manifest) (*Pack, error) {
 	if err = buildParts(fsys, dir, pack, v); err != nil {
 		return nil, err
 	}
+	if m.Accent != nil {
+		if pack.accentAnim, err = buildAccent(m.Accent, pack); err != nil {
+			return nil, err
+		}
+	}
 	pack.reactions = reactions{states: map[string]string{}, moods: map[string]string{}}
 	if m.Reactions != nil {
 		pack.reactions = reactions{states: keepKnown(m.Reactions.States, stateNames), moods: keepKnown(m.Reactions.Moods, moodNames)}

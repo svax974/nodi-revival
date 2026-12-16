@@ -86,3 +86,36 @@ func TestResolveExpressionIgnoresUnknownNamesAndMissingReactions(t *testing.T) {
 		t.Fatalf("a pack without reactions shows its default, got %d", got)
 	}
 }
+
+func TestParseVocabularies(t *testing.T) {
+	for _, name := range []string{"idle", "listening", "thinking", "speaking", "error"} {
+		if got, ok := ParseState(name); !ok || string(got) != name {
+			t.Errorf("state %s: %q, %v", name, got, ok)
+		}
+	}
+	for _, name := range []string{"neutral", "serene", "focused", "happy", "annoyed", "sad", "angry", "unhappy"} {
+		if got, ok := ParseMood(name); !ok || string(got) != name {
+			t.Errorf("mood %s: %q, %v", name, got, ok)
+		}
+	}
+	for _, name := range []string{"rest", "closed", "wide", "round", "open"} {
+		if got, ok := ParseViseme(name); !ok || string(got) != name {
+			t.Errorf("viseme %s: %q, %v", name, got, ok)
+		}
+	}
+	for _, name := range []string{"", "Idle", "dancing", "happy "} {
+		if _, ok := ParseState(name); ok {
+			t.Errorf("state %q accepted", name)
+		}
+	}
+	for _, name := range []string{"", "Happy", "ecstatic", "idle"} {
+		if _, ok := ParseMood(name); ok {
+			t.Errorf("mood %q accepted", name)
+		}
+	}
+	for _, name := range []string{"", "Open", "happy", "wide "} {
+		if _, ok := ParseViseme(name); ok {
+			t.Errorf("viseme %q accepted", name)
+		}
+	}
+}

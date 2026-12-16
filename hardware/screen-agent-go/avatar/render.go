@@ -15,6 +15,12 @@ const curveDivisor = 60 * 60
 // canvas is fitted and centred on the screen; an out-of-range expression
 // index shows the default expression.
 func (p *Pack) Render(dst *image.RGBA, expression int, mouth Viseme) *image.RGBA {
+	return p.RenderWith(dst, expression, mouth, nil)
+}
+
+// RenderWith is Render with per-part variant overrides (an accent frame). An
+// override naming the variant the part already shows renders the same frame.
+func (p *Pack) RenderWith(dst *image.RGBA, expression int, mouth Viseme, overrides Overrides) *image.RGBA {
 	bounds := image.Rect(0, 0, Width, Height)
 	if dst == nil || dst.Bounds() != bounds {
 		dst = image.NewRGBA(bounds)
@@ -39,7 +45,7 @@ func (p *Pack) Render(dst *image.RGBA, expression int, mouth Viseme) *image.RGBA
 			shapes = nil
 		}
 		current = c
-		shapes = append(shapes, p.shapes(layer, expression, mouth)...)
+		shapes = append(shapes, p.shapes(layer, expression, mouth, overrides)...)
 	}
 	if len(shapes) != 0 {
 		p.paint(dst, fit, shapes, current)
@@ -55,8 +61,14 @@ type outline struct {
 }
 
 // shapes lists the outlines a part contributes for an expression and pose.
-func (p *Pack) shapes(layer part, expression int, mouth Viseme) []outline {
+// An override replaces the variant looked up for the part, "default" meaning
+// the part's default polygon; for the mouth it names the expression whose
+// resting mouth is drawn ("default" leaves it unchanged).
+func (p *Pack) shapes(layer part, expression int, mouth Viseme, overrides Overrides) []outline {
 	id := p.expressions[expression].ID
+	if variant, ok := overrides[layer.id]; ok && (layer.mouth == nil || variant != "default") {
+		id = variant
+	}
 	var shape Polygon
 	curve := 0
 	switch {

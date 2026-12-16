@@ -3,6 +3,7 @@
   "schemaVersion": 1,
   "id": "pole_position",
   "name": "Pole Position",
+  "version": "1.0.0",
   "description": "Geometric dashboard face on a blue field: wide bar eyes, chevron nose, bevelled light strokes. Same art as the NOD-I LCD face.",
   "license": "Original polygon artwork drawn after a reference image; project licence (see docs-project/ui/AVATAR_STANDARD.md, section Licensing).",
   "kind": "vector",
@@ -98,5 +99,19 @@
       "unhappy": "reference"
     }
   },
-  "sounds": {}
+  "sounds": {},
+  "accent": {
+    "everyMs": [
+      3500,
+      7500
+    ],
+    "frames": [
+      {
+        "ms": 120,
+        "variants": {
+          "eyes": "serene"
+        }
+      }
+    ]
+  }
 }

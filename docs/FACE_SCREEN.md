@@ -17,6 +17,45 @@ de l’image de référence.
 Le visage fonctionne localement sur l’agent Go. La navigation reste disponible
 en cas d’indisponibilité de l’API dès lors que le tactile est configuré.
 
+## Accents : le signe de vie au repos
+
+Si le pack déclare un `accent` ([règles du standard](AVATAR_STANDARD.md#5a-accents-a-brief-animation-at-rest)),
+le visage au repos joue de temps en temps une brève animation : `pole_position`
+cligne des yeux (`eyes` prend la variante `serene` pendant 120 ms, toutes les
+3,5 à 7,5 s). Un pack sans `accent` reste immobile.
+
+- Un accent ne tourne que sur la page Visage, écran allumé, sans démonstration
+  de parole en cours et, en mode [lié](#mode-lié-à-lapplication), tant que l’état
+  reçu est `idle` ou `listening`.
+- Il coûte une seule minuterie et aucune trame hors accent : l’agent ne redessine
+  le panneau qu’au début et à la fin de l’animation. Quitter la page, la veille,
+  un changement d’expression ou la bouche qui parle l’annulent aussitôt ; le
+  délai avant le suivant repart de zéro. Rien ne tourne sur une autre page ni
+  pendant la veille.
+- Le rendu accepte des variantes par partie : `Pack.RenderWith(dst, expression,
+  pose, avatar.Overrides{"eyes": "serene"})`. Une variante identique à la
+  courante donne exactement la même image que `Render`.
+
+## Mode lié à l’application
+
+Une application compagnon (AICompanion) peut piloter le visage par le
+[lien avatar](AVATAR_LINK.md), un point d’entrée LAN signé, désactivé par défaut
+(activation : [Lien avatar](HARDWARE_SCREEN.md#activer-le-lien-avatar)).
+Le protocole, la signature et les codes de réponse sont décrits dans ce seul
+document ; côté agent :
+
+- l’agent est « en direct » tant qu’un message valide date de moins de 10 s. Le
+  premier message ouvre la page Visage (la page quittée est mémorisée) et rallume
+  l’écran ; chaque message compte comme une activité tactile, donc l’écran ne
+  s’endort pas tant que l’application est connectée ;
+- l’expression vient de `avatar.ResolveExpression(pack, état, humeur)` ; la pose
+  de bouche du message n’est suivie que pendant l’état `speaking`, sinon `rest` ;
+- un toucher sur le visage reste possible, mais le message suivant reprend la
+  main ; en balayant vers une autre page, l’utilisateur n’est pas ramené au
+  visage par les messages suivants ;
+- après 10 s de silence l’agent revient à la page quittée (sauf si l’utilisateur
+  est parti ailleurs entre-temps) et la veille normale reprend.
+
 ## Avatars disponibles
 
 L’agent embarque les packs de `hardware/screen-agent-go/avatar/packs/` et lit
@@ -79,9 +118,10 @@ relancer `tools/sync_avatar_standard.py` : les dossiers `avatar/packs/` et
 
 L’agent choisit une pose par instant : `avatar.VisemeAt(cues, elapsed)` prend
 une suite de poses avec leurs durées. La démonstration utilise une séquence
-prédéfinie, sans son. Une future source de parole peut fournir sa propre suite
-de poses horodatées à ce même point d’intégration, ou convertir le niveau de la
-voix avec `avatar.VisemeForAmplitude`. `ResolveExpression(pack, état, humeur)`
+prédéfinie, sans son. En mode lié, la pose vient du message reçu (l’application
+convertit le niveau de la voix avec `visemeForAmplitude`) ; une autre source de
+parole peut fournir sa propre suite de poses horodatées à ce même point
+d’intégration. `ResolveExpression(pack, état, humeur)`
 applique les réactions du pack. Le rendu ne se rafraîchit que lorsque
 l’expression ou la pose change. La valeur `mouthCurve` de chaque expression
 courbe les commissures des poses de parole (formule du standard).

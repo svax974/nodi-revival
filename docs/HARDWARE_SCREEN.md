@@ -50,8 +50,9 @@ rectangulaire 320×240 du pilote ; utilisez `180` si le boîtier est inversé.
 Les révisions matérielles peuvent différer. Vérifiez le câblage avant de lancer
 le service ; le script d’installation conserve toujours un fichier
 `/etc/nodi/screen.json` existant. Les clés `avatar` et `avatarDir` choisissent
-l’avatar de la page [Visage](FACE_SCREEN.md#avatars-disponibles) ; l’agent
-Python les ignore.
+l’avatar de la page [Visage](FACE_SCREEN.md#avatars-disponibles) ; la clé
+`avatarLink` ([activation](#activer-le-lien-avatar)) est `null` par défaut. L’agent
+Python ignore ces trois clés.
 
 ## Installer l’agent Go sur le boîtier
 
@@ -110,6 +111,45 @@ L’écran coupe son rétroéclairage après cinq minutes sans interaction par d
 Le premier appui le rallume sur la même page. La veille est configurable de
 1 à 60 minutes ou sur « Jamais ». L’agent garde un affichage classique quand
 le périphérique tactile est absent ou incompatible.
+
+## Activer le lien avatar
+
+Le [lien avatar](AVATAR_LINK.md) laisse AICompanion piloter le visage du LCD
+(état, humeur, bouche). Il est **désactivé par défaut** : sans clé `avatarLink`
+(ou avec `null`), l’agent n’ouvre aucun port. Le protocole et la signature sont
+décrits dans ce seul document ; voici l’activation côté boîtier.
+
+1. Générez le secret partagé, 32 octets aléatoires en hexadécimal, lisible
+   uniquement par l’utilisateur du service. La clé HMAC est le **texte** du
+   fichier (les 64 caractères hexadécimaux, espaces de fin retirés), tel que
+   l’application le signe :
+
+   ```bash
+   openssl rand -hex 32 | sudo tee /etc/nodi/avatar-link.secret >/dev/null
+   sudo chown nodi-screen:nodi-screen /etc/nodi/avatar-link.secret
+   sudo chmod 0600 /etc/nodi/avatar-link.secret
+   ```
+
+2. Ajoutez à `/etc/nodi/screen.json` l’adresse **explicite** du boîtier sur le
+   réseau local (jamais `0.0.0.0`, `::` ni un hôte vide : l’agent les refuse) :
+
+   ```json
+   "avatarLink": { "listen": "192.168.1.20:8790", "secretPath": "/etc/nodi/avatar-link.secret" }
+   ```
+
+   `127.0.0.1:8790` convient pour un essai depuis le boîtier lui-même.
+3. Relancez `sudo systemctl restart nodi-screen` et lisez le journal : la ligne
+   `avatar link listening on …` confirme l’ouverture, `avatar link disabled: …`
+   donne la raison d’un refus (secret absent, illisible ou de moins de 32 octets,
+   adresse invalide). L’agent continue de fonctionner sans le lien dans ce cas.
+4. Copiez le même secret dans AICompanion (Réglages, section écran NOD-I) et
+   utilisez son bouton de test.
+
+Le pare-feu doit **n’autoriser le port que depuis le réseau local** et le boîtier
+ne doit jamais être redirigé vers Internet. Le secret ne voyage pas : chaque
+requête est signée, et seuls l’état, l’humeur et la pose de bouche circulent.
+Pour changer le secret, régénérez le fichier, redémarrez l’agent et recopiez-le
+dans l’application.
 
 ## Installer l’agent Python (historique)
 

@@ -15,6 +15,7 @@ type manifest struct {
 	Procedural    *proceduralJSON   `json:"procedural"`
 	Vector        *vectorJSON       `json:"vector"`
 	Reactions     *reactionsJSON    `json:"reactions"`
+	Accent        *accentJSON       `json:"accent"`
 	Sounds        map[string]string `json:"sounds"`
 }
 

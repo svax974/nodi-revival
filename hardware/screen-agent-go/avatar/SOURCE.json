@@ -1,14 +1,17 @@
 {
-  "generatedBy": "tools/sync_avatar_standard.py (AICompanion)",
+  "generatedBy": "tools/sync_apps.py (avatar-packs)",
   "files": {
-    "docs/AVATAR_STANDARD.md": "7e36c0cca0c98a4b163420428b233ca99893f5020ffc48f74355fa3e62aabbc4",
-    "hardware/screen-agent-go/avatar/packs/pole_position/avatar.json": "2a384d78fbede002aa8de84acbad781a6591aba25d7b3e71d7464df22cf0d50f",
+    "docs/AVATAR_CATALOG.md": "da7dc32d73bd0d3110492398589543bc9fe770f60702f6880d9e9f27f01cb6d3",
+    "docs/AVATAR_LINK.md": "94f6087ee20f21f98602d14d2f7d5b2fd9e5416c915cf79369e4b198895d1751",
+    "docs/AVATAR_STANDARD.md": "df1ff62712a696bf3137574795918ba4d6be480d3c09236427816a5877d962fd",
+    "hardware/screen-agent-go/avatar/packs/pole_position/avatar.json": "51c6fbcfb5790510ad71c1a4185881d074db24cc1cbe8c4c573ea00359520de5",
     "hardware/screen-agent-go/avatar/packs/pole_position/parts/brows.json": "f33c037eec0de6ba0e6a39be39656afa160c25cc60c9bbfbf988819fdbbbcb6c",
     "hardware/screen-agent-go/avatar/packs/pole_position/parts/eyes.json": "6c3c62217a9380d5e499685e0d54be954d708cea27f6c12352b2480d8d3dce5f",
     "hardware/screen-agent-go/avatar/packs/pole_position/parts/mouth.json": "4b4a3c790dfa096d9a10101572bdf03eb30372aa188805dbac60d6e092949c2d",
     "hardware/screen-agent-go/avatar/packs/pole_position/parts/nose.json": "3a0bc21dfa89d103920b0806b87f686ada27e078babff1508e3bb841318a991f",
     "hardware/screen-agent-go/avatar/packs/pole_position/preview.png": "adf76b754899a4e32ca3a283010695a2dde48922d1c7ac2eff5c1c5f5f056a5d",
-    "hardware/screen-agent-go/avatar/standard/avatar-pack.schema.json": "c1fd4ec8b93a75f9a273d9e21540ce0ca7281f7e86f1cad4a4dcbf17fc734173",
-    "hardware/screen-agent-go/avatar/standard/conformance.json": "d9a24543d8a750b332c8f3ec370f52db1ed6a270beb8f5ec96d8f127c1b650f8"
+    "hardware/screen-agent-go/avatar/standard/avatar-pack.schema.json": "e565e8f1f84c9294f66a187ec05d13f7703e82000ea7a86a27926114671d6996",
+    "hardware/screen-agent-go/avatar/standard/conformance.json": "e96f928f362a6c587455b8614b7b4e692925afe9ab86a3648d6d58ecd03c22d5",
+    "hardware/screen-agent-go/avatar/standard/trusted-keys.json": "261e901fd0116765e401ad251996a24e0eb804c0e833ec9dd88f6d000043c94a"
   }
 }

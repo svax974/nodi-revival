@@ -60,6 +60,11 @@ func Load(fsys fs.FS, dir string) (*Pack, error) {
 		if m.Procedural == nil || !packIDPattern.MatchString(m.Procedural.Painter) || m.Vector != nil || m.Reactions != nil {
 			return nil, errors.New("kind procedural needs a painter and no vector or reactions")
 		}
+		if m.Accent != nil {
+			if err := checkProceduralAccent(m.Accent); err != nil {
+				return nil, err
+			}
+		}
 		return nil, fmt.Errorf("pack %s: kind procedural (painter %s): %w", m.ID, m.Procedural.Painter, ErrNotRenderable)
 	case "vector":
 		if m.Vector == nil || m.Procedural != nil {
