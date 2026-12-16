@@ -12,7 +12,7 @@ import (
 // assembles the renderable Pack.
 func buildVector(fsys fs.FS, dir string, m manifest) (*Pack, error) {
 	v := m.Vector
-	pack := &Pack{id: m.ID, name: m.Name, license: m.License, pixelGrid: 1, mouthTop: DefaultMouthTop}
+	pack := &Pack{id: m.ID, name: m.Name, version: m.Version, license: m.License, pixelGrid: 1, mouthTop: DefaultMouthTop}
 	var err error
 	if pack.letterbox, err = parseColor(m.Theme.Background); err != nil {
 		return nil, fmt.Errorf("theme.background: %w", err)

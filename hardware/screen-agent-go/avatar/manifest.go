@@ -5,6 +5,7 @@ package avatar
 
 type manifest struct {
 	SchemaVersion int               `json:"schemaVersion"`
+	Version       string            `json:"version"`
 	ID            string            `json:"id"`
 	Name          string            `json:"name"`
 	Description   string            `json:"description"`

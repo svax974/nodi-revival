@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"nodi/screen-agent-go/avatar"
@@ -37,7 +38,7 @@ type Info struct {
 // agent's event loop. It holds no avatar state.
 type Handler struct {
 	secret  []byte
-	info    Info
+	info    atomic.Pointer[Info]
 	live    func() bool
 	updates chan<- Update
 	now     func() time.Time
@@ -48,12 +49,19 @@ type Handler struct {
 // driven by the link; updates receives accepted messages and is never closed
 // by the handler. A full channel answers 429 instead of blocking a request.
 func NewHandler(secret []byte, info Info, live func() bool, updates chan<- Update) *Handler {
+	h := &Handler{secret: secret, live: live, updates: updates, now: time.Now}
+	h.SetInfo(info)
+	h.limiter = newLimiter(h.now())
+	return h
+}
+
+// SetInfo replaces the avatar described by GET /avatar/info, for an agent that
+// switches pack while running. It is safe to call while requests are served.
+func (h *Handler) SetInfo(info Info) {
 	if info.Expressions == nil {
 		info.Expressions = []string{}
 	}
-	h := &Handler{secret: secret, info: info, live: live, updates: updates, now: time.Now}
-	h.limiter = newLimiter(h.now())
-	return h
+	h.info.Store(&info)
 }
 
 // ServeHTTP answers 401 with no body and no detail on any authentication
@@ -105,12 +113,13 @@ func (h *Handler) state(w http.ResponseWriter, body []byte) {
 }
 
 func (h *Handler) infoResponse(w http.ResponseWriter) {
+	info := h.info.Load()
 	reply, _ := json.Marshal(struct {
 		V           int      `json:"v"`
 		Avatar      string   `json:"avatar"`
 		Expressions []string `json:"expressions"`
 		Live        bool     `json:"live"`
-	}{version, h.info.Avatar, h.info.Expressions, h.live()})
+	}{version, info.Avatar, info.Expressions, h.live()})
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(reply)

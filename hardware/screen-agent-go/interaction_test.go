@@ -87,7 +87,7 @@ func TestSettingsClient(t *testing.T) {
 				t.Error("bad patch")
 			}
 		}
-		json.NewEncoder(w).Encode(Settings{5, "bitcoin", false, true})
+		json.NewEncoder(w).Encode(Settings{SleepMinutes: 5, HomePage: "bitcoin", MinerAvailable: true, Avatar: "night_drive"})
 	}))
 	defer server.Close()
 	cfg := Config{SettingsURL: server.URL, SettingsTokenPath: token}

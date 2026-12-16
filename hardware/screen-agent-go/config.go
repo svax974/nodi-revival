@@ -13,6 +13,7 @@ import (
 // share the same /etc/nodi/screen.json.
 type Config struct {
 	localEmulator     bool
+	avatarPinned      bool   // -avatar was given: the cockpit's choice does not apply
 	APIURL            string `json:"apiUrl"`
 	SettingsURL       string `json:"settingsUrl"`
 	SettingsTokenPath string `json:"settingsTokenPath"`
@@ -48,6 +49,7 @@ func defaultConfig() Config {
 		ResetPin:          24,
 		PollSeconds:       15,
 		Avatar:            avatar.DefaultID,
+		AvatarDir:         "/var/lib/nodi/avatars",
 	}
 }
 

@@ -17,8 +17,9 @@ type Config struct {
 
 // Server is the running endpoint. Close it when the agent exits.
 type Server struct {
-	http *http.Server
-	addr string
+	http    *http.Server
+	addr    string
+	handler *Handler
 }
 
 // Open checks the configuration, loads the secret and starts listening. Any
@@ -35,7 +36,18 @@ func Open(cfg Config, info Info, live func() bool, updates chan<- Update, warn f
 	if err != nil {
 		return nil, fmt.Errorf("listen: %w", err)
 	}
-	return Serve(listener, NewHandler(secret, info, live, updates)), nil
+	handler := NewHandler(secret, info, live, updates)
+	server := Serve(listener, handler)
+	server.handler = handler
+	return server, nil
+}
+
+// SetInfo changes the avatar GET /avatar/info reports. It does nothing on a
+// server built with Serve, whose handler the caller owns.
+func (s *Server) SetInfo(info Info) {
+	if s.handler != nil {
+		s.handler.SetInfo(info)
+	}
 }
 
 // Serve runs handler on an already open listener with the protocol's server

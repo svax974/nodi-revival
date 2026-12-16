@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -36,7 +37,7 @@ func freeAddr(t *testing.T) string {
 }
 
 func TestAvatarLinkIsOffWithoutConfiguration(t *testing.T) {
-	updates, stop := startAvatarLink(defaultConfig(), avatar.Default(), func() bool { return false })
+	updates, stop, _ := startAvatarLink(defaultConfig(), avatar.Default(), func() bool { return false })
 	defer stop()
 	if updates != nil {
 		t.Fatal("no avatarLink key must mean no socket and a nil channel")
@@ -54,7 +55,7 @@ func TestAvatarLinkRefusedConfigurationKeepsTheAgentRunning(t *testing.T) {
 	} {
 		config := defaultConfig()
 		config.AvatarLink = &link
-		updates, stop := startAvatarLink(config, avatar.Default(), func() bool { return false })
+		updates, stop, _ := startAvatarLink(config, avatar.Default(), func() bool { return false })
 		stop()
 		if updates != nil {
 			t.Errorf("%s: the link must stay disabled", name)
@@ -67,7 +68,7 @@ func TestAvatarLinkDeliversSignedMessagesAndStops(t *testing.T) {
 	config := defaultConfig()
 	config.AvatarLink = &avatarlink.Config{Listen: addr, SecretPath: writeSecret(t, secretText+"\n")}
 	live := false
-	updates, stop := startAvatarLink(config, avatar.Default(), func() bool { return live })
+	updates, stop, _ := startAvatarLink(config, avatar.Default(), func() bool { return live })
 	if updates == nil {
 		t.Fatal("a valid configuration must open the link")
 	}
@@ -93,5 +94,33 @@ func TestAvatarLinkDeliversSignedMessagesAndStops(t *testing.T) {
 	stop()
 	if code := send("GET", avatarlink.PathInfo, ""); code != -1 {
 		t.Fatalf("the server must be closed after stop, got %d", code)
+	}
+}
+
+func TestAvatarLinkInfoFollowsTheShownPack(t *testing.T) {
+	addr := freeAddr(t)
+	config := defaultConfig()
+	config.AvatarLink = &avatarlink.Config{Listen: addr, SecretPath: writeSecret(t, secretText+"\n")}
+	_, stop, usePack := startAvatarLink(config, avatar.Default(), func() bool { return false })
+	defer stop()
+	info := func() string {
+		unix := time.Now().Unix()
+		req, _ := http.NewRequest("GET", "http://"+addr+avatarlink.PathInfo, nil)
+		req.Header.Set(avatarlink.HeaderTime, strconv.FormatInt(unix, 10))
+		req.Header.Set(avatarlink.HeaderSignature, avatarlink.Sign([]byte(secretText), unix, "GET", avatarlink.PathInfo, nil))
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		raw, _ := io.ReadAll(res.Body)
+		return string(raw)
+	}
+	if !strings.Contains(info(), `"avatar":"pole_position"`) {
+		t.Fatalf("initial info: %s", info())
+	}
+	usePack(loadNightDrive(t))
+	if got := info(); !strings.Contains(got, `"avatar":"night_drive"`) || !strings.Contains(got, `"reference"`) {
+		t.Fatalf("info after a switch: %s", got)
 	}
 }

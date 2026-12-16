@@ -6,6 +6,8 @@ import { getBitcoinStatus, getDeviceStatus, getMinerStatus } from './status.js'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { SettingsStore, verifyPassword } from './settings.js'
 import { loraEnabled, loraRequest, loraSummary, type LoraSummary } from './lora.js'
+import { avatarServiceFromEnv } from './avatar-config.js'
+import { handleAvatarRoute } from './avatar-routes.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const repositoryRoot = resolve(here, '../../..')
@@ -109,10 +111,15 @@ async function aggregateStatus(): Promise<Snapshot> {
   return snapshotInFlight
 }
 
+const avatars = avatarServiceFromEnv(
+  process.env, resolve(repositoryRoot, 'hardware/screen-agent-go/avatar'),
+  demo ? resolve(demoData, 'avatars') : '/var/lib/nodi/avatars', (message) => console.log(message),
+)
 const settings = new SettingsStore(
   process.env.SETTINGS_DATA_PATH ?? (demo ? resolve(demoData, 'settings.json') : '/data/settings/settings.json'),
   process.env.MINER_STATE_PATH ?? './data/miner/state.json',
   demo,
+  async (id) => (await avatars.selectableIds()).includes(id),
 )
 const sessions = new Map<string, number>()
 const sessionTtl = 12 * 60 * 60 * 1000
@@ -146,6 +153,14 @@ function sameOrigin(request: IncomingMessage): boolean {
 
 function browserSettingsConfigured(): boolean {
   return configuredOrigin() !== null && /^[a-f\d]{32}:[a-f\d]{128}$/i.test(process.env.NODI_SETTINGS_PASSWORD_HASH ?? '')
+}
+
+/** Same protection as a browser settings mutation: configured, signed in, same origin. Answers the refusal itself. */
+function authorizeMutation(request: IncomingMessage, response: ServerResponse): boolean {
+  if (!browserSettingsConfigured()) { json(response, 503, { error: 'Les réglages web ne sont pas encore configurés.' }); return false }
+  if (!browserSession(request)) { json(response, 401, { error: 'Authentification requise.' }); return false }
+  if (!sameOrigin(request)) { json(response, 403, { error: 'Utilisez l’adresse HTTPS configurée pour le cockpit.' }); return false }
+  return true
 }
 
 function settingsCookie(token: string, maxAge: number): string {
@@ -199,6 +214,7 @@ const server = createServer(async (request, response) => {
       else json(response, 200, await settings.patch(await readJson(request)))
       return
     }
+    if (await handleAvatarRoute({ request, response, url, method, service: avatars, settings, authorize: authorizeMutation, json, readJson })) return
     const meshPath = url.pathname === '/api/lora/snapshot' && method === 'GET' ? 'snapshot'
       : url.pathname === '/api/lora/messages' && method === 'POST' ? 'messages' : null
     if (meshPath) {

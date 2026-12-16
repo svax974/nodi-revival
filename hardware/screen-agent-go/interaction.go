@@ -27,6 +27,9 @@ type Settings struct {
 	HomePage       string `json:"homePage"`
 	MinerEnabled   bool   `json:"minerEnabled"`
 	MinerAvailable bool   `json:"minerAvailable"`
+	// Avatar is the pack id chosen in the cockpit; empty when the API does not
+	// say (an older API) or says something that is not a pack id.
+	Avatar string `json:"avatar"`
 }
 type Gesture struct {
 	X0, Y0, X1, Y1 int
@@ -183,6 +186,9 @@ func settingsRequest(client *http.Client, config Config, patch map[string]any) (
 	}
 	if result.SleepMinutes < 0 || result.SleepMinutes > 60 || (result.HomePage != "bitcoin" && result.HomePage != "miner") {
 		return result, fmt.Errorf("invalid settings response")
+	}
+	if !avatar.ValidID(result.Avatar) {
+		result.Avatar = ""
 	}
 	return result, nil
 }

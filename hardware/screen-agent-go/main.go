@@ -46,6 +46,7 @@ func main() {
 	}
 	if *avatarID != "" {
 		config.Avatar = *avatarID
+		config.avatarPinned = true
 	}
 	if *avatarDir != "" {
 		config.AvatarDir = *avatarDir
@@ -114,6 +115,9 @@ func main() {
 	touchReady := make(chan struct{}, 1)
 	touchActive := config.localEmulator
 	touch := config.localEmulator || config.TouchDevice != ""
+	// The cockpit also chooses the avatar, so the settings are polled for the
+	// face page opened by the link as well as for the touch pages.
+	pollSettings := touch || config.AvatarLink != nil
 	if touch && !config.localEmulator {
 		go readTouch(config.TouchDevice, config.Rotation, gestures, touchReady, touchDone)
 	}
@@ -122,10 +126,12 @@ func main() {
 	live := newLiveFace(pack)
 	var linkLive atomic.Bool
 	live.onChange = linkLive.Store
-	linkUpdates, stopLink := startAvatarLink(config, pack, linkLive.Load)
+	linkUpdates, stopLink, linkUsePack := startAvatarLink(config, pack, linkLive.Load)
 	defer stopLink()
 	scene := newFaceScene(pack, live, rand.Int64N)
-	defer scene.accentTimer.Stop()
+	defer func() { scene.accentTimer.Stop() }()
+	avatars := newAvatarTracker(config.AvatarDir, config.Avatar, pack, log.Printf)
+	wantedAvatar := config.Avatar // the cockpit's choice replaces it once known
 	var liveTimer timerSlot
 	defer liveTimer.Stop()
 	var payload Payload
@@ -144,7 +150,7 @@ func main() {
 		}()
 	}
 	refreshStatus()
-	if touch {
+	if pollSettings {
 		refreshSettings(nil, true)
 	}
 	poll := time.NewTicker(time.Duration(config.PollSeconds) * time.Second)
@@ -164,6 +170,20 @@ func main() {
 		if err := display.Backlight(true); err != nil {
 			log.Printf("backlight: %v", err)
 		}
+	}
+	// reloadAvatar switches the face to the cockpit's choice, or to the new
+	// version of the pack, when either changed; see avatarTracker.Refresh.
+	reloadAvatar := func() bool {
+		next, changed := avatars.Refresh(wantedAvatar)
+		if !changed {
+			return false
+		}
+		log.Printf("avatar: showing %s %s", next.ID(), next.Version())
+		switchAvatar(&ui, live, next)
+		scene.accentTimer.Stop()
+		scene = newFaceScene(next, live, rand.Int64N)
+		linkUsePack(next)
+		return true
 	}
 	draw := func() {
 		if (touch || live.live) && ui.Page == pageFace && !ui.Sleeping {
@@ -231,8 +251,11 @@ func main() {
 			return
 		case <-poll.C:
 			refreshStatus()
-			if touch && !pending {
+			if pollSettings && !pending {
 				refreshSettings(nil, !initialized)
+			}
+			if reloadAvatar() {
+				draw()
 			}
 		case r := <-statusResults:
 			if r.err != nil {
@@ -252,6 +275,10 @@ func main() {
 				ui.Settings = r.settings
 				ui.Ready = true
 				ui.Error = ""
+				if !config.avatarPinned && r.settings.Avatar != "" {
+					wantedAvatar = r.settings.Avatar
+					reloadAvatar()
+				}
 				if r.initial && !initialized {
 					if r.settings.HomePage == "miner" && ui.Page == pageBitcoin {
 						ui.Page = pageMiner

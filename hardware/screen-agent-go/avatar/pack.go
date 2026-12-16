@@ -54,6 +54,7 @@ type mouthArt struct {
 // Pack is a validated vector avatar.
 type Pack struct {
 	id, name, license string
+	version           string
 	canvasW, canvasH  int
 	background        color.RGBA
 	foreground        color.RGBA
@@ -75,6 +76,9 @@ type reactions struct {
 
 // ID is the pack identifier, equal to its directory name.
 func (p *Pack) ID() string { return p.id }
+
+// Version is the pack's semantic version, empty when the manifest has none.
+func (p *Pack) Version() string { return p.version }
 
 // Name is the label a theme picker shows.
 func (p *Pack) Name() string { return p.name }

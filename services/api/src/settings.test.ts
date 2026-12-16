@@ -20,10 +20,14 @@ test('persists partial updates atomically and refuses unavailable miner', async 
   const dir = await mkdtemp(join(tmpdir(), 'nodi-settings-'))
   const path = join(dir, 'settings.json'), state = join(dir, 'state.json')
   const store = new SettingsStore(path, state)
-  assert.deepEqual(await store.get(), { sleepMinutes: 5, homePage: 'bitcoin', minerEnabled: false, minerAvailable: false })
+  assert.deepEqual(await store.get(), {
+    sleepMinutes: 5, homePage: 'bitcoin', minerEnabled: false, minerAvailable: false, avatar: 'pole_position',
+  })
   await assert.rejects(store.patch({ minerEnabled: true }), /unavailable/)
   await Promise.all([store.patch({ sleepMinutes: 10 }), store.patch({ homePage: 'miner' })])
-  assert.deepEqual(JSON.parse(await readFile(path, 'utf8')), { sleepMinutes: 10, homePage: 'miner', minerEnabled: null })
+  assert.deepEqual(JSON.parse(await readFile(path, 'utf8')), {
+    sleepMinutes: 10, homePage: 'miner', minerEnabled: null, avatar: 'pole_position',
+  })
   await writeFile(state, JSON.stringify({ controlAvailable: true, updatedAt: new Date().toISOString() }))
   assert.equal((await store.get()).minerEnabled, true)
   assert.equal((await store.patch({ minerEnabled: true })).minerAvailable, true)

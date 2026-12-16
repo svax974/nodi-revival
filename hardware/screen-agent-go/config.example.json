@@ -13,6 +13,6 @@
   "resetPin": 24,
   "pollSeconds": 15,
   "avatar": "pole_position",
-  "avatarDir": "",
+  "avatarDir": "/var/lib/nodi/avatars",
   "avatarLink": null
 }

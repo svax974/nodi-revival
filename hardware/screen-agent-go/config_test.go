@@ -18,7 +18,7 @@ func TestConfigAvatarKeys(t *testing.T) {
 		return path
 	}
 	config, err := LoadConfig(write(`{}`))
-	if err != nil || config.Avatar != avatar.DefaultID || config.AvatarDir != "" {
+	if err != nil || config.Avatar != avatar.DefaultID || config.AvatarDir != "/var/lib/nodi/avatars" {
 		t.Fatalf("defaults: %+v, %v", config, err)
 	}
 	config, err = LoadConfig(write(`{"avatar": "night_drive", "avatarDir": "/srv/avatars", "unknownKey": 1}`))

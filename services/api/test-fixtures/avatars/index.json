@@ -1,0 +1,96 @@
+{
+  "generatedAt": "2026-12-16T08:41:43Z",
+  "keyId": "key-1",
+  "packs": [
+    {
+      "description": "Soft purple/blue gradient orb (default).",
+      "file": "aether-1.0.0.zip",
+      "id": "aether",
+      "kind": "procedural",
+      "name": "Aether",
+      "painter": "aether",
+      "sha256": "56c63da66eef4f23eb86d8c1f539ba99c70eed68f8ebcb5478bb10f0f4c55845",
+      "size": 455,
+      "version": "1.0.0"
+    },
+    {
+      "description": "Dark navy orb with an aurora arc.",
+      "file": "midnight-1.0.0.zip",
+      "id": "midnight",
+      "kind": "procedural",
+      "name": "Midnight",
+      "painter": "midnight",
+      "sha256": "1c1bcccda1883f29d2b3a5b608543eb46183142566214c39b86089872ad48b0e",
+      "size": 447,
+      "version": "1.0.0"
+    },
+    {
+      "description": "Green orb with breathing rings.",
+      "file": "forest-1.0.0.zip",
+      "id": "forest",
+      "kind": "procedural",
+      "name": "Forest",
+      "painter": "forest",
+      "sha256": "0463b182d35f4831379e031be14a30d891e6105349e53590f0d17c2e2629ee6c",
+      "size": 446,
+      "version": "1.0.0"
+    },
+    {
+      "description": "Warm pink orb with opening petals.",
+      "file": "rose-1.0.0.zip",
+      "id": "rose",
+      "kind": "procedural",
+      "name": "Rose",
+      "painter": "rose",
+      "sha256": "14f45a94d392aa2f8c174657f106974fa2e1734c06dd5c410f3effa91c553f4f",
+      "size": 446,
+      "version": "1.0.0"
+    },
+    {
+      "description": "High-contrast monochrome orb.",
+      "file": "mono-1.0.0.zip",
+      "id": "mono",
+      "kind": "procedural",
+      "name": "Mono",
+      "painter": "mono",
+      "sha256": "5dc9a6bd7e5017dbc76834eeb9b827f0a4468756ba10768b2e1e242951e89383",
+      "size": 375,
+      "version": "1.0.0"
+    },
+    {
+      "description": "Three-armed spiral galaxy of particles.",
+      "file": "nebula-1.0.0.zip",
+      "id": "nebula",
+      "kind": "procedural",
+      "name": "Nebula",
+      "painter": "nebula",
+      "sha256": "fa1abe89eb70736394b4dd75f774c0cafde9380bef0b1dbf3c1bf86731fb33e4",
+      "size": 450,
+      "version": "1.0.0"
+    },
+    {
+      "description": "Gold crown of particles around a velvet core.",
+      "file": "stardust-1.0.0.zip",
+      "id": "stardust",
+      "kind": "procedural",
+      "name": "Stardust",
+      "painter": "stardust",
+      "sha256": "53b04a28039a28a44ceff6a247bef9703ce6afe9bead4fec48569a190283eaa4",
+      "size": 455,
+      "version": "1.0.0"
+    },
+    {
+      "description": "Iridescent particle swarm under a hue-wheel arc.",
+      "file": "prisme-1.0.0.zip",
+      "id": "prisme",
+      "kind": "procedural",
+      "name": "Prisme",
+      "painter": "prisme",
+      "sha256": "f3ffd5fe2b9384cdb5bc7e98499abe08f2d183bd5233e7eb1d1d2cc6a558fd01",
+      "size": 455,
+      "version": "1.0.0"
+    }
+  ],
+  "schemaVersion": 1,
+  "sequence": 1
+}
