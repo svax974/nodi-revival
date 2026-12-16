@@ -76,7 +76,9 @@ signature or the address's credentials.
 TLS (the signature protects the secret and authenticity, not confidentiality of three small
 enums on the LAN), automatic discovery (mDNS), several apps driving one box, audio.
 
-**Known platform limit — Android.** The link is plain HTTP and Android 9+ blocks cleartext traffic by
-default; a network security config cannot allow an IP range, so the link does not work on Android until
-either a TLS variant (self-signed certificate pinned by fingerprint) or a hostname-scoped cleartext exception
-is added. iOS and macOS work (`NSLocalNetworkUsageDescription`, ATS exempts IP addresses).
+**Platform note — cleartext.** The link is plain HTTP to a private IP. Android 9+ and Flutter's own `HttpClient`
+policy refuse cleartext, and a network security config cannot allow an IP range. A client therefore must **not**
+use a platform HTTP stack for this link: it speaks a minimal HTTP/1.1 (`Connection: close`, `Content-Length` or
+chunked answers, no redirects) over a raw TCP socket owned by the app, which no platform cleartext policy
+inspects. This keeps the app-wide cleartext policy untouched. iOS and macOS additionally need the local-network
+permission (`NSLocalNetworkUsageDescription`).

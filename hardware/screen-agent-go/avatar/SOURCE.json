@@ -2,7 +2,7 @@
   "generatedBy": "tools/sync_apps.py (avatar-packs)",
   "files": {
     "docs/AVATAR_CATALOG.md": "6cc0be3562733f4bd0a35ca30772b22f84d6056d0866993fed884bfb453e5f18",
-    "docs/AVATAR_LINK.md": "86fb4d7d6197c21f0e3536dd43b79d645d606a24cab1fd089ce819e5c7be3dc7",
+    "docs/AVATAR_LINK.md": "43c5a3400a9cb2aefa327e3d66864ac14c1ed95e4143d9216393d70e8ae5c28c",
     "docs/AVATAR_STANDARD.md": "df1ff62712a696bf3137574795918ba4d6be480d3c09236427816a5877d962fd",
     "hardware/screen-agent-go/avatar/packs/pole_position/avatar.json": "51c6fbcfb5790510ad71c1a4185881d074db24cc1cbe8c4c573ea00359520de5",
     "hardware/screen-agent-go/avatar/packs/pole_position/parts/brows.json": "f33c037eec0de6ba0e6a39be39656afa160c25cc60c9bbfbf988819fdbbbcb6c",
