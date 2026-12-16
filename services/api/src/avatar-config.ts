@@ -15,11 +15,15 @@ export const DEFAULT_CATALOG_URL = 'https://github.com/svax974/avatar-packs-rele
  */
 export function avatarServiceFromEnv(env: NodeJS.ProcessEnv, engineRoot: string, defaultDirectory: string, log: (message: string) => void): AvatarService {
   const standard = resolve(engineRoot, 'standard')
+  // Demo and test escape hatch: a catalogue signed with another key needs another trust root.
+  // The operator owns the environment, so this widens nothing, but it is logged.
+  const trustedKeys = env.NODI_AVATAR_TRUSTED_KEYS || resolve(standard, 'trusted-keys.json')
+  if (env.NODI_AVATAR_TRUSTED_KEYS) log(`avatar catalogue: trusted keys overridden by NODI_AVATAR_TRUSTED_KEYS`)
   return new AvatarService({
     directory: env.NODI_AVATAR_DIR || defaultDirectory,
     bundledDirectory: resolve(engineRoot, 'packs'),
     checker: loadManifestChecker(resolve(standard, 'avatar-pack.schema.json')),
-    keys: loadTrustedKeys(resolve(standard, 'trusted-keys.json')),
+    keys: loadTrustedKeys(trustedKeys),
     client: new CatalogClient({ baseUrl: env.NODI_AVATAR_CATALOG_URL || DEFAULT_CATALOG_URL, allowInsecure: env.NODI_AVATAR_ALLOW_INSECURE_URL === '1' }),
     log,
   })
