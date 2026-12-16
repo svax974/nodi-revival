@@ -89,6 +89,17 @@ test('parses the last accepted share and hashrate from the tail', () => {
   )
 })
 
+test('uses the latest cpuminer rate per thread and skips the rate reported with a share', () => {
+  const log = [
+    '[2026-12-16 04:50:06] thread 0: 21073804 hashes, 367.21 khash/s',
+    '[2026-12-16 04:50:10] thread 1: 20100000 hashes, 335.00 khash/s',
+    '[2026-12-16 04:51:07] thread 0: 22032867 hashes, 357.52 khash/s',
+    '[2026-12-16 04:51:30] accepted: 4/4 (100.00%), 714.41 khash/s (yay!!!)',
+    '[2026-12-16 04:51:57] thread 0: 21451420 hashes, 435.26 khash/s',
+  ].join('\n')
+  assert.deepEqual(parseMinerLog(log), { acceptedShares: 4, hashRateKh: 770.26 })
+})
+
 test('uses MemAvailable rather than MemFree for memory pressure', () => {
   assert.deepEqual(
     parseMeminfo('MemTotal: 1000 kB\nMemFree: 10 kB\nMemAvailable: 250 kB\n'),

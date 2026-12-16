@@ -35,6 +35,8 @@ shared:
   and concurrent requests join the same in-flight build.
 - `miner.log` is read as a bounded 128 KB tail, not the whole file. On the
   reference box the previous full read cost ~18 MB of I/O every 10 s.
+  The reported hashrate sums the latest sample from each mining thread.
+  Share acceptance lines contribute to the share count.
 - A failed Bitcoin RPC returns the last good snapshot for up to
   `BITCOIN_STALE_MS` (5 min) with `stale: true` instead of flipping the cockpit
   and the panel to `offline`.

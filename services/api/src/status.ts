@@ -132,13 +132,11 @@ export async function readTail(path: string, maxBytes: number): Promise<string> 
 }
 
 export function parseMinerLog(log: string): { acceptedShares: number; hashRateKh: number } {
-  const rates = [...log.matchAll(/(?:thread\s+\d+:\s+)?([0-9]+(?:\.[0-9]+)?)\s+khash\/s/gi)]
-  const latestByThread = new Map<string, number>()
-  rates.slice(-64).forEach((match, index) => {
-    const line = match[0]
-    const thread = line.match(/thread\s+(\d+)/i)?.[1] ?? String(index)
-    latestByThread.set(thread, Number(match[1] ?? 0))
-  })
+  const latestByThread = new Map<number, number>()
+  const rates = log.matchAll(/\bthread[ \t]+(\d+):[ \t]*(?:\d+[ \t]+hashes,[ \t]*)?(\d+(?:\.\d+)?)[ \t]+khash\/s\b/gi)
+  for (const [, thread, rate] of rates) {
+    latestByThread.set(Number(thread), Number(rate))
+  }
   const shareMatches = [...log.matchAll(/accepted[^0-9]*(\d+)(?:\/(\d+))?/gi)]
   const lastShare = shareMatches.at(-1)
   return {
